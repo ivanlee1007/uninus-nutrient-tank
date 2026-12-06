@@ -497,6 +497,25 @@ button{font:inherit;cursor:pointer}
       return this._config;
     }
 
+    /** Lovelace lifecycle: the dashboard calls setConfig() on create/update. */
+    setConfig(config) {
+      const prevEntry = this._entryId;
+      this.config = config;
+      const nextEntry = config && config.entry ? config.entry : prevEntry;
+      if (nextEntry !== prevEntry) {
+        // Binding changed: drop the cached backend config and refetch.
+        this._cfg = null;
+        this._meta = null;
+        this._cfgFetchedAt = 0;
+        this._sig = null;
+      }
+      this._onHass();
+    }
+
+    getCardSize() {
+      return 4;
+    }
+
     set hass(value) {
       this._hass = value;
       this._onHass();
