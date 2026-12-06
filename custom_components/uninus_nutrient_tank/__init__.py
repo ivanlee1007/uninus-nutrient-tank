@@ -277,8 +277,9 @@ class TankRuntime:
         if event.data.get("entity_id") in self._bound_entities():
             self.evaluate()
 
-    @callback
-    def _handle_entry_update(self, entry: ConfigEntry) -> None:
+    async def _handle_entry_update(self, hass, entry: ConfigEntry) -> None:
+        """Update listener — HA invokes ``listener(hass, entry)`` as a coroutine
+        (``UpdateListenerType`` on both 2025.12 and 2026.12)."""
         self.tank_name = str(entry.data.get("name") or entry.title or "Tank")
         self.evaluate()
 

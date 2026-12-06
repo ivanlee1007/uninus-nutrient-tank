@@ -29,7 +29,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry  # noqa
 
 from homeassistant.config_entries import ConfigEntryState  # noqa: E402
 from homeassistant.core import HomeAssistant  # noqa: E402
-from homeassistant.helpers.entity_registry import async_get as async_get_registry  # noqa: E402
+from homeassistant.helpers import entity_registry as er  # noqa: E402
 
 import custom_components.uninus_nutrient_tank as pkg  # noqa: E402
 from custom_components.uninus_nutrient_tank.const import DOMAIN  # noqa: E402
@@ -58,8 +58,8 @@ def quiet_component(monkeypatch):
 
 
 def _alarm_entity(hass, entry, key):
-    registry = async_get_registry(hass)
-    for row in registry.async_entries_for_config_entry(registry, entry.entry_id):
+    registry = er.async_get(hass)
+    for row in er.async_entries_for_config_entry(registry, entry.entry_id):
         if row.domain == "binary_sensor" and row.unique_id == f"{entry.entry_id}_{key}":
             return row.entity_id
     return None
@@ -74,8 +74,8 @@ async def test_entry_setup_accepts_real_entry_data(
     assert await hass.config_entries.async_setup(entry.entry_id)
     assert entry.state is ConfigEntryState.LOADED
 
-    registry = async_get_registry(hass)
-    rows = registry.async_entries_for_config_entry(registry, entry.entry_id)
+    registry = er.async_get(hass)
+    rows = er.async_entries_for_config_entry(registry, entry.entry_id)
     assert sorted(row.unique_id for row in rows) == sorted(
         f"{entry.entry_id}_{key}" for key in ALARM_KEYS
     )
