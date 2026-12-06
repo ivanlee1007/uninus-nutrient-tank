@@ -1080,13 +1080,28 @@ button{font:inherit;cursor:pointer}
     }
 
     setConfig(config) {
-      this._config = config || {};
-      this._load();
+      const next = config || {};
+      const same = this._config && JSON.stringify(next) === JSON.stringify(this._config);
+      this._config = next;
+      // Re-setting the same config (the dialog syncs on every render) must not
+      // re-render: that would steal focus from an open entity picker.
+      if (!same || !this._tank) this._load();
     }
 
     set hass(value) {
+      const hadHass = Boolean(this._hass);
       this._hass = value;
-      if (this._config) this._load();
+      if (!hadHass && this._config) {
+        this._load(); // hass arrived after the first setConfig
+        return;
+      }
+      // Later hass updates keep controls alive in place — the Lovelace dialog
+      // re-syncs hass on every state change, and a full re-render here would
+      // close an open entity-picker dropdown and drop focus (the
+      // uninus-greenhouse-fan card guards the same way).
+      for (const control of this._shell.querySelectorAll("ha-entity-picker,ha-selector")) {
+        control.hass = value;
+      }
     }
 
     _send(type, extra) {
