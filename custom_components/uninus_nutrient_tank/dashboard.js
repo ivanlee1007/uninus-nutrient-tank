@@ -1020,8 +1020,9 @@ button{font:inherit;cursor:pointer}
 .efield input:focus,.efield textarea:focus{outline:2px solid var(--primary-color,#075f92);outline-offset:1px}
 .efield textarea{min-height:72px;resize:vertical;font-family:ui-monospace,Consolas,monospace}
 .efield.wide{grid-column:1/-1}
-.eservice{grid-column:1/-1;min-width:0}
-.eservice ha-service-control{display:block}
+.efields.stack{grid-template-columns:1fr}
+.eservice{grid-column:1/-1;min-width:0;max-width:100%;--service-control-padding:0;--settings-row-content-width:100%}
+.eservice ha-service-control{display:block;max-width:100%;min-width:0}
 .efield ha-entity-picker,.efield ha-selector{display:block;width:100%;min-width:0;min-height:42px}
 .boolwrap{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--secondary-text-color,#5b7286);min-height:38px}
 /* ---- metric blocks (水質警戒) ---- */
@@ -1055,7 +1056,7 @@ button{font:inherit;cursor:pointer}
     { id: "sensors", label: "感測器", fields: ["ph_sensor", "ec_sensor", "do_sensor", "temp_sensor", "level_sensor"] },
     { id: "level", label: "液位與補水", fields: ["scale_max", "refill_low", "refill_high", "level_alarm_low", "level_alarm_high", "refill_switch"] },
     { id: "water", label: "水質警戒", metrics: ["ph", "ec", "do", "temp"] },
-    { id: "automation", label: "事件與服務", fields: ["event_enabled", "event_type", "recovery_event_type", "action_service", "action_data"] },
+    { id: "automation", label: "事件與服務", stack: true, fields: ["event_enabled", "event_type", "recovery_event_type", "action_service", "action_data"] },
   ];
 
   function fieldCell(key, type, value) {
@@ -1190,8 +1191,8 @@ button{font:inherit;cursor:pointer}
       return `<section class="esec"><div data-entry-picker><div class="eentries">${rows}</div></div></section>`;
     }
 
-    _gridHtml(keys, types, tank) {
-      return `<div class="efields">${keys.map((key) => fieldCell(key, types[key] || "text", tank[key])).join("")}</div>`;
+    _gridHtml(keys, types, tank, stack) {
+      return `<div class="efields${stack ? " stack" : ""}">${keys.map((key) => fieldCell(key, types[key] || "text", tank[key])).join("")}</div>`;
     }
 
     _render() {
@@ -1236,7 +1237,7 @@ button{font:inherit;cursor:pointer}
           const keys = tab.fields.filter((k) => fields.includes(k));
           if (keys.length) {
             keys.forEach((k) => assigned.add(k));
-            inner += this._gridHtml(keys, types, tank);
+            inner += this._gridHtml(keys, types, tank, tab.stack);
           }
         }
         if (!inner) continue;
@@ -1304,6 +1305,9 @@ button{font:inherit;cursor:pointer}
           holder.className = "eservice";
           const ctrl = document.createElement("ha-service-control");
           ctrl.hass = this._hass;
+          // The dialog's editor pane is narrow: stack field labels above
+          // their controls (wide-mode rows squeeze in ~450px panes).
+          ctrl.narrow = !(this._shell.clientWidth >= 620);
           ctrl.value = {
             action: this._tank.action_service || undefined,
             data: this._tank.action_data || undefined,
