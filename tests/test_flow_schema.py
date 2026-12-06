@@ -49,3 +49,17 @@ def test_merge_user_input_keeps_untouched_fields():
 def test_merge_user_input_rejects_bad_action_data_json():
     with pytest.raises(ValueError):
         merge_user_input({"name": "t"}, {"action_data": "not json"})
+
+
+def test_config_flow_class_is_registered_for_its_domain():
+    """HA resolves flow handlers via HANDLERS registration (domain= kwarg).
+
+    Regression guard for the .223 field report: without ``domain=DOMAIN`` on
+    the class, HA 2026.12 answers "Invalid handler specified" when starting
+    the config flow even though flow_handlers lists the domain.
+    """
+    from homeassistant.config_entries import HANDLERS
+
+    import custom_components.uninus_nutrient_tank.config_flow  # noqa: F401
+
+    assert HANDLERS.get("uninus_nutrient_tank") is not None

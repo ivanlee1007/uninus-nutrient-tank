@@ -122,8 +122,14 @@ def _submit(errors: dict, user_input: dict, current: dict) -> dict | None:
         return None
 
 
-class NutrientTankConfigFlow(ConfigFlow):
-    """Add a tank: name plus optional sensors, band, thresholds and bindings."""
+class NutrientTankConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Add a tank: name plus optional sensors, band, thresholds and bindings.
+
+    ``domain=DOMAIN`` is mandatory: since HA 2025.12+ (and required on the
+    2026.12 test host) ConfigFlow subclasses register into HANDLERS only via
+    this class keyword — without it the flow manager answers
+    "Invalid handler specified" even though the integration is discovered.
+    """
 
     VERSION = 1
 
