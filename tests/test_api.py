@@ -57,6 +57,42 @@ def test_apply_save_non_string_revision_is_stale():
         apply_save(BASE, None, {"subtitle": "x"})
 
 
+def test_entry_or_error_requires_loaded_state():
+    """ConfigEntryState is a plain Enum: .name is "LOADED", never "loaded".
+
+    Regression guard for the .223 field report (card showed "設定條目未載入"
+    while the entry was loaded): the state check must compare the enum
+    member, not a lowercased .name string.
+    """
+    from homeassistant.config_entries import ConfigEntryState
+
+    from custom_components.uninus_nutrient_tank.api import SaveError, _entry_or_error
+
+    class FakeEntry:
+        domain = "uninus_nutrient_tank"
+
+        def __init__(self, state):
+            self.state = state
+
+    def fake_hass(entry):
+        class Entries:
+            def async_get_entry(self, _entry_id):
+                return entry
+
+        class Hass:
+            config_entries = Entries()
+
+        return Hass()
+
+    loaded = FakeEntry(ConfigEntryState.LOADED)
+    assert _entry_or_error(fake_hass(loaded), "x") is loaded
+    for state in (ConfigEntryState.SETUP_ERROR, ConfigEntryState.NOT_LOADED):
+        with pytest.raises(SaveError):
+            _entry_or_error(fake_hass(FakeEntry(state)), "x")
+    with pytest.raises(SaveError):
+        _entry_or_error(fake_hass(None), "x")
+
+
 def test_field_types_cover_every_shared_field():
     from custom_components.uninus_nutrient_tank.schema import FIELD_TYPES, FIELDS
 

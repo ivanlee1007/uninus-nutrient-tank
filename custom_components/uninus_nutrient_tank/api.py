@@ -21,6 +21,7 @@ from typing import Any
 
 import voluptuous as vol
 from homeassistant.components import websocket_api as ws
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
@@ -69,7 +70,7 @@ async def _authorize(hass: HomeAssistant, connection) -> None:
 
 def _entry_or_error(hass: HomeAssistant, entry_id):
     entry = hass.config_entries.async_get_entry(entry_id)
-    if entry is None or entry.domain != DOMAIN or entry.state.name != "loaded":
+    if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
         raise SaveError("entry_not_loaded")
     return entry
 
@@ -158,7 +159,7 @@ async def ws_entries_get(hass: HomeAssistant, connection, msg):
             {
                 "entry_id": entry.entry_id,
                 "name": str(entry.data.get("name") or entry.title),
-                "loaded": entry.state.name == "loaded",
+                "loaded": entry.state is ConfigEntryState.LOADED,
             }
             for entry in hass.config_entries.async_entries(DOMAIN)
         ]
