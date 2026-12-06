@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Mapping
 
 from .schema import METRICS, with_defaults
 
@@ -19,7 +20,7 @@ LEVEL_UNITS = {"m": 1.0, "cm": 0.01, "mm": 0.001}
 
 def parse_number(sample):
     """Numeric sample → finite float, else ``None`` (unavailable/garbage)."""
-    if not isinstance(sample, dict):
+    if not isinstance(sample, Mapping):
         return None
     raw = sample.get("state")
     if not isinstance(raw, str):
@@ -37,7 +38,7 @@ def parse_number(sample):
 def parse_level(sample):
     """Level sample → metres via a known length unit, else ``None``."""
     value = parse_number(sample)
-    if value is None or not isinstance(sample, dict):
+    if value is None or not isinstance(sample, Mapping):
         return None
     unit = str(sample.get("unit") or "").strip().lower()
     factor = LEVEL_UNITS.get(unit)
@@ -54,8 +55,8 @@ def evaluate(options, states):
     (thresholds must be entered in the sensor's own unit); level values are
     converted to metres.
     """
-    options = with_defaults(options if isinstance(options, dict) else {})
-    states = states if isinstance(states, dict) else {}
+    options = with_defaults(options if isinstance(options, Mapping) else {})
+    states = states if isinstance(states, Mapping) else {}
 
     values = {}
     alarms = {}

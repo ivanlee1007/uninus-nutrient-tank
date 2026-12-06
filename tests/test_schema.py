@@ -107,6 +107,24 @@ def test_changes_merge_and_null_clears():
     assert out["name"] == BASE["name"]
 
 
+def test_validate_accepts_readonly_mappings():
+    """HA 2026.12 exposes ConfigEntry.data as MappingProxyType, not dict.
+
+    Regression guard for the .223 field report ("Tank configuration is
+    invalid: options: must be a mapping"): every isinstance check must use
+    collections.abc.Mapping so read-only entry mappings validate too.
+    """
+    from types import MappingProxyType
+
+    out = validate(MappingProxyType(BASE))
+    assert out == BASE
+    assert isinstance(out, dict)  # cleaned output is always a plain dict
+
+    merged = validate_changes(MappingProxyType(BASE), {"subtitle": "x"})
+    assert merged["subtitle"] == "x"
+    assert revision(MappingProxyType(BASE)) == revision(BASE)
+
+
 def test_changes_unknown_or_invalid_key_rejects_wholesale():
     current = {**BASE}
     with pytest.raises(SchemaError):

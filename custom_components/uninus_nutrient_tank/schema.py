@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import math
 import re
+from collections.abc import Mapping
 from hashlib import sha256
 
 METRICS = ("ph", "ec", "do", "temp")
@@ -101,7 +102,7 @@ def _event_type(value):
 
 
 def _action_data(value):
-    if not isinstance(value, dict) or len(value) > 16:
+    if not isinstance(value, Mapping) or len(value) > 16:
         raise _Bad("must be a mapping of at most 16 entries")
     out = {}
     for key, item in value.items():
@@ -222,7 +223,7 @@ def validate(options, *, require_name=False):
 
     Raises ``SchemaError`` with per-field messages when anything fails.
     """
-    if not isinstance(options, dict):
+    if not isinstance(options, Mapping):
         raise SchemaError({"options": "must be a mapping"})
     errors = {}
     cleaned = {}
@@ -249,7 +250,7 @@ def validate_changes(current, changes):
     ``None`` values clear the field. Any unknown or invalid key rejects the
     whole batch atomically — nothing is partially applied.
     """
-    if not isinstance(current, dict) or not isinstance(changes, dict):
+    if not isinstance(current, Mapping) or not isinstance(changes, Mapping):
         raise SchemaError({"changes": "must be mappings"})
     errors = {key: "unknown field" for key in changes if key not in FIELDS}
     if errors:
@@ -275,7 +276,7 @@ def revision(options):
     """Content fingerprint for optimistic-concurrency saves."""
 
     def normalize(value):
-        if isinstance(value, dict):
+        if isinstance(value, Mapping):
             return {key: normalize(value[key]) for key in sorted(value)}
         if isinstance(value, bool):
             return value

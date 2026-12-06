@@ -120,6 +120,20 @@ def test_multiple_rising_edges_ordered_metrics_then_level():
     assert [a["data"]["direction"] for a in actions] == ["high", "low", "high"]
 
 
+def test_compute_actions_accepts_readonly_options():
+    from types import MappingProxyType
+
+    options = MappingProxyType({"name": "t", "do_sensor": "sensor.do", "do_low": 1.5})
+    meta = MappingProxyType({"tank_id": "x", "tank_name": "t"})
+    values = MappingProxyType({"do": 1.0})
+    prev = {"ph": False, "ec": False, "do": False, "temp": False,
+            "level_low": False, "level_high": False}
+    cur = {**prev, "do": True}
+    actions = compute_actions(prev, cur, options, meta, values)
+    assert actions[0]["kind"] == "event"
+    assert actions[0]["data"]["metric"] == "do"
+
+
 def test_service_data_placeholder_formatting_and_passthrough():
     options = with_defaults({
         "name": "t", "do_sensor": "sensor.do", "do_low": 1.5,

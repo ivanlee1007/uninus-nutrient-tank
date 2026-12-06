@@ -18,6 +18,8 @@ service``{kind, service, data}``   — ``action_service`` with ``{tank}``,
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from .schema import METRICS, with_defaults
 
 ALARM_KEYS = [*METRICS, "level_low", "level_high"]
@@ -82,12 +84,12 @@ def compute_actions(prev, cur, options, meta, values, prev_values=None):
     recovery payloads). Order: metrics in configured order, then level low,
     then level high; each key yields its event before its service.
     """
-    options = with_defaults(options if isinstance(options, dict) else {})
-    prev = prev if isinstance(prev, dict) else {}
-    cur = cur if isinstance(cur, dict) else {}
-    values = values if isinstance(values, dict) else {}
-    prev_values = prev_values if isinstance(prev_values, dict) else {}
-    meta = meta if isinstance(meta, dict) else {}
+    options = with_defaults(options if isinstance(options, Mapping) else {})
+    prev = prev if isinstance(prev, Mapping) else {}
+    cur = cur if isinstance(cur, Mapping) else {}
+    values = values if isinstance(values, Mapping) else {}
+    prev_values = prev_values if isinstance(prev_values, Mapping) else {}
+    meta = meta if isinstance(meta, Mapping) else {}
 
     tank_id = meta.get("tank_id")
     tank_name = meta.get("tank_name")

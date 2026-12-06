@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import Mapping
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
@@ -91,7 +92,7 @@ def tank_schema(*, required=(), values=None):
     fields = {}
     for key in FIELDS:
         suggested = values.get(key)
-        if key == "action_data" and isinstance(suggested, dict):
+        if key == "action_data" and isinstance(suggested, Mapping):
             suggested = json.dumps(suggested, ensure_ascii=False)
         if suggested is None:
             marker = vol.Required(key) if key in required else vol.Optional(key)

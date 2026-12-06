@@ -86,6 +86,15 @@ def test_number_parser_rejects_non_finite_and_garbage():
     assert parse_number(None) is None
 
 
+def test_evaluate_accepts_readonly_options():
+    from types import MappingProxyType
+
+    options = MappingProxyType({**BASE, "ph_sensor": "sensor.ph", "ph_low": 5.8})
+    states = MappingProxyType({"sensor.ph": {"state": "5.0", "unit": None}})
+    result = evaluate(options, states)
+    assert result["alarms"]["ph"] is True
+
+
 def test_with_defaults_fills_runtime_fields():
     out = with_defaults({"name": "t"})
     assert out["event_enabled"] is True
