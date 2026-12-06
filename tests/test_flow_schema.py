@@ -63,3 +63,21 @@ def test_config_flow_class_is_registered_for_its_domain():
     import custom_components.uninus_nutrient_tank.config_flow  # noqa: F401
 
     assert HANDLERS.get("uninus_nutrient_tank") is not None
+
+
+def test_flow_schema_serializes_for_the_frontend():
+    """HA 2026.12 (probatio) serializes data_schema into the form field list.
+
+    Regression guard for the .223 field report: bare callables as schema
+    values are not serializable ("unable to serialize schema"), so flow
+    creation answered 500. Fields must be selector instances. Skipped where
+    probatio is absent (HA 2025.12 leg).
+    """
+    probatio = pytest.importorskip("probatio")
+    from homeassistant.helpers import config_validation as cv
+
+    for values in ({}, {"name": "t", "ph_low": 5.8, "action_data": {"m": 1}}):
+        built = tank_schema(required=("name",), values=values)
+        fields = probatio.to_field_list(built, custom_serializer=cv.custom_serializer)
+        assert isinstance(fields, list)
+        assert {field["name"] for field in fields} == set(schema.FIELDS)

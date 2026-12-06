@@ -66,6 +66,14 @@ def merge_user_input(current: dict, user_input: dict) -> dict:
 
 
 def _selector(key: str):
+    """Form control for one shared field — also the schema's validator.
+
+    HA 2026.12 (probatio) serializes the flow's data_schema into a field
+    list for the form UI; bare callables are not serializable there (flow
+    creation then answers 500). Selector instances are the canonical,
+    serializable pattern (core integrations and water-control use them).
+    All detailed rules still run handler-side through ``schema.validate``.
+    """
     if key.endswith("_sensor"):
         return EntitySelector({"domain": ["sensor"]})
     if key == "refill_switch":
@@ -77,20 +85,6 @@ def _selector(key: str):
     return TextSelector()
 
 
-def _flow_validator(key: str):
-    check = FIELDS[key]
-
-    def _validate(value):
-        if key == "action_data":  # parsed by the flow handler
-            return value
-        try:
-            return check(value)
-        except ValueError as exc:
-            raise vol.Invalid(str(exc)) from exc
-
-    return _validate
-
-
 def tank_schema(*, required=(), values=None):
     """Build the vol.Schema rendering every shared field (optionally pre-filled)."""
     values = values or {}
@@ -99,12 +93,15 @@ def tank_schema(*, required=(), values=None):
         suggested = values.get(key)
         if key == "action_data" and isinstance(suggested, dict):
             suggested = json.dumps(suggested, ensure_ascii=False)
-        marker = (
-            vol.Required(key, description={"suggested_value": suggested})
-            if key in required
-            else vol.Optional(key, description={"suggested_value": suggested})
-        )
-        fields[marker] = _flow_validator(key)
+        if suggested is None:
+            marker = vol.Required(key) if key in required else vol.Optional(key)
+        else:
+            marker = (
+                vol.Required(key, description={"suggested_value": suggested})
+                if key in required
+                else vol.Optional(key, description={"suggested_value": suggested})
+            )
+        fields[marker] = _selector(key)
     return vol.Schema(fields)
 
 

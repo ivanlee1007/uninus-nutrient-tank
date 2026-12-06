@@ -7,13 +7,26 @@ on:
 jobs:
   pytest:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - ha: "2025.12.0"
+            python-version: "3.13"
+          - ha: "2026.12.0"
+            python-version: "3.14"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
+          python-version: ${{ matrix.python-version }}
       - name: Install dependencies
-        run: python -m pip install -r requirements-test.txt
+        run: |
+          if [ "${{ matrix.ha }}" = "2025.12.0" ]; then
+            python -m pip install -r requirements-test.txt
+          else
+            python -m pip install "homeassistant==${{ matrix.ha }}" pytest
+          fi
       - name: Unit tests (pure logic, no HA instance)
         run: python -m pytest tests/ -q
       - name: Card syntax check
