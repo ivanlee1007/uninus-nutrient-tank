@@ -1,0 +1,1120 @@
+/* UNiNUS Nutrient Tank — Lovelace card (方案 C v3).
+ *
+ * Vanilla HTMLElement (the proven pattern of the shipped uninus-water-control
+ * card — no Lit dependency): layout is header (identity left, anomaly pills
+ * right) → tank hero (glass cylinder gauge, shipped animation ported 1:1) +
+ * water-quality matrix (pH / EC / DO / temperature) → refill control row.
+ * Adapts to its own width via container queries (wide: hero left + matrix
+ * right; narrow: stacked).
+ *
+ * Configuration lives in the integration (one entry per tank). The gear editor
+ * renders the SAME shared field structure the backend serves (config_get →
+ * fields + field_types) and saves through config_save with CAS — validation
+ * always runs server-side (requirement 3).
+ *
+ * Display evaluation mirrors the backend alarm rules for rendering only; the
+ * backend is authoritative for events, services and binary sensors.
+ *
+ * XSS note: every dynamic value interpolated into innerHTML/outerHTML passes
+ * through esc() (or fmt() for numbers); SVG/icon constants are static literals.
+ */
+(() => {
+  "use strict";
+
+  const TAG = "nutrient-tank-card";
+  const DOMAIN = "uninus_nutrient_tank";
+  const METRICS = ["ph", "ec", "do", "temp"];
+  const MNAME = { ph: "pH", ec: "EC", do: "DO", temp: "水溫" };
+  const DP = { ph: 2, ec: 2, do: 2, temp: 1, level: 2 };
+  const LEVEL_UNITS = { m: 1.0, cm: 0.01, mm: 0.001 };
+  const NUM_RE = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
+  const CONFIG_TTL_MS = 60000;
+
+  // ------------------------------------------------------------------ helpers
+  const fmt = (v, dp) => Number(v).toFixed(dp);
+
+  const esc = (s) => String(s === undefined || s === null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+  function parseNumber(sample) {
+    if (!sample) return null;
+    const raw = sample.state;
+    if (typeof raw !== "string" || !NUM_RE.test(raw.trim())) return null;
+    const value = Number(raw.trim());
+    return Number.isFinite(value) ? value : null;
+  }
+
+  function parseLevel(sample) {
+    const value = parseNumber(sample);
+    if (value === null || !sample) return null;
+    const unit = String(sample.unit || "").trim().toLowerCase();
+    const factor = LEVEL_UNITS[unit];
+    return factor === undefined ? null : value * factor;
+  }
+
+  function stateSample(hass, entityId) {
+    if (!entityId || !hass || !hass.states) return null;
+    const state = hass.states[entityId];
+    if (!state) return null;
+    return { state: state.state, unit: state.attributes && state.attributes.unit_of_measurement };
+  }
+
+  /** Display-only mirror of the backend alarm rules (alarm.py). */
+  function evalDisplay(tank, hass) {
+    const values = {};
+    const alarms = {};
+    for (const key of METRICS) {
+      const entityId = tank[`${key}_sensor`];
+      const value = parseNumber(stateSample(hass, entityId));
+      values[key] = value;
+      let fired = false;
+      if (entityId && value !== null && tank[`${key}_enabled`] !== false) {
+        const low = tank[`${key}_low`];
+        const high = tank[`${key}_high`];
+        if (low !== undefined && low !== null && value < low) fired = true;
+        if (high !== undefined && high !== null && value > high) fired = true;
+      }
+      alarms[key] = fired;
+    }
+    const levelEntity = tank.level_sensor;
+    const level = levelEntity ? parseLevel(stateSample(hass, levelEntity)) : null;
+    values.level = level;
+    let levelLow = false;
+    let levelHigh = false;
+    if (levelEntity && level !== null) {
+      const low = tank.level_alarm_low;
+      const high = tank.level_alarm_high;
+      if (low !== undefined && low !== null && level < low) levelLow = true;
+      if (high !== undefined && high !== null && level > high) levelHigh = true;
+    }
+    const bandLow = tank.refill_low;
+    const bandHigh = tank.refill_high;
+    let relation = "unknown";
+    if (level === null) relation = "unknown";
+    else if (bandLow == null || bandHigh == null) relation = "no_band";
+    else if (level < bandLow) relation = "below_band";
+    else if (level > bandHigh) relation = "above_band";
+    else relation = "in_band";
+    return { values, alarms, levelLow, levelHigh, relation };
+  }
+
+  function rbarGeom(lo, hi) {
+    const span = hi - lo;
+    const pad = span * 0.18;
+    return { min: lo - pad, max: hi + pad, lo, hi };
+  }
+
+  function rbarPos(geom, v) {
+    return Math.max(0, Math.min(100, ((v - geom.min) / (geom.max - geom.min)) * 100));
+  }
+
+  function mapError(err) {
+    const text = String((err && err.message) || err || "");
+    if (text.includes("unauthorized")) return "需要 Home Assistant 管理員權限才能載入養液桶設定。";
+    if (text.includes("entry_not_loaded")) return "養液桶設定條目未載入，請在「裝置與服務」中重新載入。";
+    if (text.includes("settings_unavailable")) return "養液桶設定無法讀取（組態損毀），請重新設定條目。";
+    if (text.includes("stale_revision")) return "設定已被其他視窗修改，已重新載入最新設定。";
+    return text || "無法載入養液桶設定。";
+  }
+
+  function animate(el, from, to, dp) {
+    if (!el) return;
+    const t0 = performance.now();
+    const dur = 700;
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / dur);
+      const e = 1 - Math.pow(1 - k, 3);
+      el.textContent = fmt(from + (to - from) * e, dp);
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  // --------------------------------------------------------------------- css
+  const CARD_CSS = `
+/* ===== palette: shipped water-control tokens (light + dark) + metric accents ===== */
+.shell{
+  --bg:#F4F6FA; --card:#FFFFFF; --ink:#202735; --muted:#8591A6; --muted-line:#6b7a8d;
+  --line:#DCE3EF; --panel:#EDF1F7; --panel-line:#E6EBF3;
+  --accent:#00AEEF; --cyan-bg:#DDF6FD; --good:#086352; --good-bg:#D9F4ED;
+  --high:#FF3038; --high-bg:#F4DCDD; --high-border:#FF7078; --low:#175a92;
+  --neutral:#5F6E82; --neutral-bg:#EDF1F7; --wait:#b45309; --wait-bg:#fbeed9;
+  --ph:#6D5AE0; --ph-bg:#ECE9FB; --ec:#00AEEF; --ec-bg:#DDF6FD;
+  --do:#0E9F6E; --do-bg:#D9F4ED; --temp:#D97706; --temp-bg:#FBEED9;
+  container:card/inline-size;background:var(--bg);color:var(--ink);
+  border:1px solid var(--line);border-radius:16px;
+  padding:12px 14px 13px;box-shadow:0 14px 35px rgba(20,40,55,.16);
+  transition:background .3s,color .3s;
+  font:14px/1.45 system-ui,'Microsoft JhengHei',sans-serif;
+  -webkit-font-smoothing:antialiased;position:relative;
+}
+.shell.dark{
+  --bg:#17232e; --card:#243442; --ink:#e3eff9; --muted:#b5c7d8; --muted-line:#a3b7c9;
+  --line:#496173; --panel:#233648; --panel-line:#39566e;
+  --accent:#15638d; --cyan-bg:#25435c; --good:#b3efdc; --good-bg:#274c47;
+  --high:#ffd1ca; --high-bg:#623635; --high-border:#8c4a4a; --low:#c3deff;
+  --neutral:#d2e3f0; --neutral-bg:#354859; --wait:#ffe0aa; --wait-bg:#574127;
+  --ph:#a99df5; --ph-bg:#33305a; --ec:#54c8f5; --ec-bg:#1d4459;
+  --do:#4fd6a5; --do-bg:#1d4a41; --temp:#f5b455; --temp-bg:#4d3a20;
+  box-shadow:0 14px 35px rgba(0,0,0,.45);
+}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+h2,h3,p{margin:0}
+button{font:inherit;cursor:pointer}
+.shell :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+
+/* ===== header: left identity (crop folded into subtitle) + right anomaly area ===== */
+.head{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:10px}
+.dropicon{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--cyan-bg)}
+.dropicon svg{width:15px;height:19px}
+.dropicon svg path{stroke:#202735;stroke-width:1.4;stroke-linejoin:round;fill:#08B4EE}
+.shell.dark .dropicon svg path{stroke:#0e1a24}
+.head h2{font-size:17px;font-weight:800;letter-spacing:-.01em}
+.head .sub{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.pill{font-size:10.5px;line-height:1.3;font-weight:700;padding:3px 9px;border-radius:999px;
+  background:var(--neutral-bg);color:var(--neutral);white-space:nowrap}
+.pill.good{background:var(--good-bg);color:var(--good)}
+.pill.high{background:var(--high-bg);color:var(--high)}
+.pill.lowv{background:#E3EDF7;color:var(--low)}
+.shell.dark .pill.lowv{background:#27405c;color:var(--low)}
+.pill.wait{background:var(--wait-bg);color:var(--wait)}
+.pill.run{background:var(--cyan-bg);color:#0097d8}
+.shell.dark .pill.run{color:#7fd4f5}
+.anom-area{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center;max-width:100%}
+.gear{border:1px solid var(--line);background:var(--card);color:var(--muted-line);border-radius:9px;
+  width:30px;height:30px;display:grid;place-items:center;flex:none}
+.gear:hover{border-color:var(--accent);color:var(--accent)}
+.gear svg{width:15px;height:15px}
+
+/* ===== layout: narrow = stacked; wide = hero left (width-capped) + metrics right ===== */
+.layout{display:flex;flex-direction:column;gap:9px}
+.mwrap{min-width:0}
+@container card (min-width:720px){
+  .layout{display:grid;grid-template-columns:340px minmax(0,1fr);
+    grid-template-areas:"hero metrics""footer footer";align-items:stretch}
+  .tank-hero{grid-area:hero;display:flex;flex-direction:column}
+  .tank-hero .th-body{flex:1}
+  .mwrap{grid-area:metrics}
+  .t3{grid-area:footer}
+}
+
+/* ===== cards ===== */
+.panel,.mpanel{background:var(--card);border:1px solid var(--line);border-radius:14px;min-width:0;
+  box-shadow:0 1px 3px rgba(20,40,55,.06),0 6px 18px rgba(20,40,55,.035)}
+
+/* ===== tank hero card ===== */
+.tank-hero{padding:11px 14px 12px}
+.tank-hero.alarm{border-color:var(--high-border);box-shadow:0 0 0 1px rgba(255,112,120,.35),0 10px 28px rgba(20,40,55,.05)}
+.tank-hero.refilling .th-ic{animation:drop-pulse 1.6s ease-in-out infinite, rise-flash .9s ease-out 1}
+@keyframes drop-pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.88);opacity:.8}}
+@keyframes rise-flash{0%{box-shadow:0 0 0 0 rgba(8,180,238,.55)}100%{box-shadow:0 0 0 12px rgba(8,180,238,0)}}
+.th-head{display:flex;align-items:center;gap:8px;margin-bottom:2px}
+.th-ic{width:27px;height:27px;border-radius:8px;background:var(--cyan-bg);display:grid;place-items:center;flex:none}
+.th-ic svg{width:14px;height:18px}
+.th-ic svg path{stroke:#202735;stroke-width:1.4;stroke-linejoin:round;fill:#08B4EE}
+.shell.dark .th-ic svg path{stroke:#0e1a24}
+.th-name{font-size:13.5px;font-weight:700;color:var(--muted-line)}
+.th-head .pill{margin-left:auto}
+.th-body{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.th-read{min-width:0;align-self:center}
+.th-valrow{display:flex;align-items:baseline;gap:5px;font-variant-numeric:tabular-nums}
+.th-valrow .value{font-size:38px;font-weight:800;letter-spacing:-.045em;line-height:1.05}
+.th-valrow small{font-size:13px;font-weight:700;color:var(--muted)}
+.relation{display:block;font-size:12px;font-weight:600;color:var(--neutral);margin-top:5px}
+.relation[data-tone="alarm"]{color:var(--high);font-weight:800}
+.relation[data-tone="limit"]{color:var(--low)}
+.th-facts{display:flex;flex-direction:column;gap:3px;margin-top:8px;
+  font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.th-facts b{color:var(--ink);font-weight:700}
+
+/* ===== metric matrix: 2×2, 1-col when very narrow ===== */
+.mgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+@container card (max-width:319px){.mgrid{grid-template-columns:1fr}}
+.mpanel{position:relative;padding:10px 13px 11px;overflow:hidden;display:flex;flex-direction:column;gap:7px}
+.mpanel::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--acc),transparent 88%)}
+.mpanel[data-m="ph"]{--acc:var(--ph);--acc-bg:var(--ph-bg)}
+.mpanel[data-m="ec"]{--acc:var(--ec);--acc-bg:var(--ec-bg)}
+.mpanel[data-m="do"]{--acc:var(--do);--acc-bg:var(--do-bg)}
+.mpanel[data-m="temp"]{--acc:var(--temp);--acc-bg:var(--temp-bg)}
+.mpanel.alarm{border-color:var(--high-border);background:linear-gradient(180deg,var(--high-bg),var(--card) 55%)}
+.mpanel.alarm .mp-val{color:var(--high)}
+.mpanel.unbound{border-style:dashed}
+.mp-top{display:flex;align-items:center;gap:7px}
+.mp-ic{width:26px;height:26px;border-radius:8px;background:var(--acc-bg);color:var(--acc);display:grid;place-items:center;flex:none}
+.mp-ic svg{width:15px;height:15px}
+.mp-name{font-size:12.5px;font-weight:700;color:var(--muted-line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.unbound-tag{font-size:9.5px;border:1px dashed var(--line);border-radius:5px;padding:0 4px;color:var(--muted)}
+.mp-state{margin-left:auto;flex:none}
+.mp-valrow{display:flex;align-items:baseline;gap:4px}
+.mp-val{font-size:29px;font-weight:800;letter-spacing:-.045em;line-height:1;font-variant-numeric:tabular-nums}
+.mp-unit{font-size:11px;font-weight:700;color:var(--muted)}
+.m-arrow{font-size:14px;font-weight:800;opacity:0;transition:opacity .3s;width:14px}
+.mpanel[data-dir="up"] .m-arrow,.mpanel[data-dir="down"] .m-arrow{opacity:1}
+.mpanel[data-dir="up"] .m-arrow{color:var(--wait)}
+.mpanel[data-dir="down"] .m-arrow{color:var(--low)}
+.rbar{margin-top:auto}
+.rbar-track{position:relative;height:8px;border-radius:4px;background:var(--panel);border:1px solid var(--panel-line)}
+.rbar-band{position:absolute;top:0;bottom:0;border-radius:3px;background:var(--acc);opacity:.3}
+.mpanel.alarm .rbar-band{background:var(--high);opacity:.35}
+.rbar-mark{position:absolute;top:50%;width:13px;height:13px;border-radius:50%;background:var(--acc);
+  border:2.5px solid var(--card);box-shadow:0 1px 3px rgba(20,40,55,.4);
+  transform:translate(-50%,-50%);transition:left .7s cubic-bezier(.2,.7,.25,1),background .3s}
+.mpanel.alarm .rbar-mark{background:var(--high);box-shadow:0 0 0 3px var(--high-bg),0 1px 4px rgba(20,40,55,.35)}
+.rbar-ends{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:3px}
+.mpanel.unbound .rbar{opacity:.4}
+
+/* ===== footer control row ===== */
+.t3{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--panel);
+  border:1px solid var(--panel-line);border-radius:12px;padding:8px 12px}
+.sw-row{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
+.sw-ic{width:27px;height:27px;border-radius:8px;background:var(--cyan-bg);color:#0097d8;display:grid;place-items:center;flex:none}
+.shell.dark .sw-ic{color:#7fd4f5}
+.sw-ic svg{width:15px;height:15px}
+.sw-name{font-weight:700;font-size:13px;white-space:nowrap}
+.sw-mode{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sw-state{font-size:11.5px;color:var(--muted-line);font-variant-numeric:tabular-nums;white-space:nowrap}
+.mode-switch{display:flex;align-items:center;gap:6px;margin-left:auto;border:0;background:transparent;padding:0;min-height:30px;flex:none}
+.mode-switch:disabled{opacity:.45;cursor:not-allowed}
+.switch-track{width:34px;height:20px;border-radius:12px;background:var(--line);position:relative;flex:none;transition:background .15s ease}
+.switch-track::after{content:'';position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--muted-line);transition:transform .15s ease,background .15s ease}
+.mode-switch[aria-checked="true"] .switch-track{background:#155f55}
+.mode-switch[aria-checked="true"] .switch-track::after{transform:translateX(14px);background:#fff}
+.shell.dark .mode-switch[aria-checked="true"] .switch-track{background:#f4cf5a}
+.shell.dark .mode-switch[aria-checked="true"] .switch-track::after{background:#10171b}
+.mode-switch[aria-checked="true"] .sw-state{color:var(--good);font-weight:700}
+
+/* ===== glass cylinder gauge — ported 1:1 from shipped water-control card ===== */
+.vessel{--level:0%;
+  position:relative; display:block; width:70px; height:88px; flex:none;
+  border:1.6px solid #86a9af; border-radius:50%/9px;
+  background:linear-gradient(180deg,#f8fcfc,#edf4f5);
+  box-shadow:0 4px 10px rgba(30,60,70,.14),inset 0 1px 3px rgba(255,255,255,.65); }
+.vclip{position:absolute; inset:0; border-radius:inherit; overflow:hidden; z-index:1;}
+.water{--vt:#4abec6; --vm:#20a9b7; --vd:#0c768b;
+  position:absolute; left:0; right:0; bottom:0;
+  background:linear-gradient(180deg,var(--vt),var(--vm) 42%,var(--vd));
+  transition:height .7s cubic-bezier(.2,.7,.25,1); }
+.water.full{--vt:#2bc793; --vm:#10ae7a; --vd:#087955;}
+.water.alert{--vt:#f8878a; --vm:#ee6166; --vd:#b53642;}
+.water::before{content:''; position:absolute; inset:0; mix-blend-mode:screen; opacity:.45;
+  background:radial-gradient(circle 10px at 34% 42%,rgba(255,255,255,.34),transparent 66%),
+             radial-gradient(circle 8px at 68% 66%,rgba(255,255,255,.26),transparent 66%),
+             radial-gradient(circle 13px at 50% 88%,rgba(255,255,255,.2),transparent 66%);
+  animation:caustic-drift 7s ease-in-out infinite alternate;}
+@keyframes caustic-drift{to{transform:translate(3px,-4px) scale(1.05);}}
+.water::after{content:''; position:absolute; inset:0; opacity:0; transition:opacity .3s;
+  background:repeating-linear-gradient(180deg,transparent 0 9px,rgba(255,255,255,.15) 9px 12px);}
+.water.running::after{opacity:1; animation:flow-rise .75s linear infinite;}
+@keyframes flow-rise{to{background-position:0 -24px;}}
+.bub{position:absolute; left:26%; bottom:2%; width:3.6px; height:3.6px; border-radius:50%; opacity:0;
+  background:radial-gradient(circle at 35% 35%,rgba(255,255,255,.95),rgba(255,255,255,.3) 65%,transparent 75%);
+  animation:bub-rise 2.6s linear infinite; animation-play-state:paused;}
+.bub.b2{left:60%; width:4.6px; height:4.6px; animation-duration:3.3s; animation-delay:-1.4s;}
+.water.running .bub{animation-play-state:running;}
+@keyframes bub-rise{
+  0%{bottom:2%; transform:translateX(0); opacity:0;}
+  12%{opacity:.9;}
+  50%{transform:translateX(3px);}
+  88%{opacity:.5;}
+  100%{bottom:94%; transform:translateX(-2px); opacity:0;} }
+.ripple{position:absolute; left:0; right:0; top:-6px; height:12px; border-radius:50%; z-index:1;
+  background:radial-gradient(ellipse at 50% 38%,#c9f4f1,var(--vt) 74%);
+  box-shadow:inset 0 -2px 3px rgba(0,0,0,.22),0 1px 0 rgba(255,255,255,.45);
+  animation:surface-sheen 3s ease-in-out infinite alternate;
+  transition:opacity .3s;}
+.water.full .ripple{background:radial-gradient(ellipse at 50% 38%,#d9f9e8,var(--vt) 74%);}
+.water.alert .ripple{background:radial-gradient(ellipse at 50% 38%,#ffe3e2,var(--vt) 74%);}
+@keyframes surface-sheen{to{transform:scaleX(1.02); filter:brightness(1.07);}}
+.vortex{position:absolute; left:50%; top:50%; width:38px; height:10px; margin:-5px 0 0 -19px; border-radius:50%;
+  background:conic-gradient(from 0deg,rgba(255,255,255,0) 0 35deg,rgba(255,255,255,.6) 65deg,rgba(255,255,255,0) 110deg 175deg,rgba(255,255,255,.5) 205deg,rgba(255,255,255,0) 250deg 360deg);
+  -webkit-mask:radial-gradient(ellipse 62% 62% at 50% 50%,#000 32%,transparent 78%);
+  mask:radial-gradient(ellipse 62% 62% at 50% 50%,#000 32%,transparent 78%);
+  animation:vortex-spin 1.15s linear infinite; opacity:0; transition:opacity .3s;}
+.water.running .vortex{opacity:1;}
+@keyframes vortex-spin{to{transform:rotate(360deg);}}
+.sr{position:absolute; left:50%; top:50%; width:9px; height:3.4px; margin:-1.7px 0 0 -4.5px; border-radius:50%;
+  border:1.3px solid rgba(255,255,255,.9); opacity:0;}
+.water.running .sr{animation:sr-ping .9s ease-out infinite;}
+.water.running .sr.s2{animation-delay:.45s;}
+@keyframes sr-ping{0%{transform:scale(.4); opacity:.95;}100%{transform:scale(2.6); opacity:0;}}
+.sheen{position:absolute; inset:0; border-radius:inherit; z-index:3; pointer-events:none;
+  background:linear-gradient(90deg,rgba(255,255,255,.5) 2%,rgba(255,255,255,.06) 16%,transparent 40%,transparent 62%,rgba(255,255,255,.05) 84%,rgba(255,255,255,.42) 98%);}
+.sheen::after{content:''; position:absolute; top:9%; bottom:12%; left:11%; width:1.8px; border-radius:2px; background:rgba(255,255,255,.65);}
+.rim{position:absolute; left:0; right:0; top:-6.5px; height:14px; border-radius:50%; z-index:4; pointer-events:none;
+  border:1.6px solid #86a9af;
+  background:linear-gradient(180deg,rgba(255,255,255,.62),rgba(255,255,255,.1) 55%,rgba(140,180,188,.22));
+  transition:box-shadow .3s,border-color .3s;}
+.vessel.running .rim{border-color:#5fc8ec; box-shadow:0 0 9px rgba(0,174,239,.65);}
+.stream{position:absolute; top:5px; left:50%; margin-left:-1.7px; width:3.4px; z-index:5; overflow:hidden;
+  border-radius:0 0 2px 2px; opacity:0; transition:opacity .25s;
+  background:linear-gradient(180deg,#bfeefc,#39b6e8);
+  height:calc(100% - var(--level) + 3px); max-height:calc(100% - 6px);}
+.vessel.running .stream{opacity:.95;}
+.stream::after{content:''; position:absolute; inset:0;
+  background:repeating-linear-gradient(180deg,transparent 0 3px,rgba(255,255,255,.75) 3px 5px,transparent 5px 8px);
+  animation:stream-flow .4s linear infinite;}
+@keyframes stream-flow{to{background-position:0 8px;}}
+.vessel.dry .ripple{opacity:0;}
+.vessel{
+  --tick-start:6px; --stem-x:13px;
+  --low-tick:clamp(1px, var(--low-mark), 100% - 1px);
+  --high-tick:clamp(1px, var(--high-mark), 100% - 1px);
+  --low-badge:clamp(9px, var(--low-mark), 100% - 9px);
+  --high-badge-min:9px;
+}
+.vessel[data-both-markers]{
+  --low-badge:clamp(9px, min(var(--low-mark), (var(--low-mark) + var(--high-mark)) / 2 - 9px), 100% - 27px);
+  --high-badge-min:calc(var(--low-badge) + 18px);
+}
+.vessel .low{--ink:#a32938; --tick:var(--low-tick); --badge:var(--low-badge);}
+.vessel .high{--ink:#086352; --tick:var(--high-tick); --badge:clamp(var(--high-badge-min), var(--high-mark), 100% - 9px);}
+.vessel-marker{position:absolute; left:var(--tick-start); width:calc(var(--stem-x) - var(--tick-start) + 1px);
+  height:2px; z-index:6; color:var(--ink); border-top:2px solid; bottom:calc(var(--tick) - 1px); pointer-events:none;}
+.marker-connector{position:absolute; inset:0; z-index:6; pointer-events:none;}
+.marker-connector::before,.marker-connector::after{content:''; position:absolute; left:var(--stem-x); background:var(--ink);}
+.marker-connector::before{width:1px; bottom:min(var(--tick), var(--badge));
+  height:calc(max(var(--tick), var(--badge)) - min(var(--tick), var(--badge)) + 1px);}
+.marker-connector::after{right:50%; height:1px; bottom:var(--badge);}
+.marker-label{position:absolute; left:50%; z-index:7; transform:translate(-50%,50%);
+  font:700 11px/16px system-ui,sans-serif; font-variant-numeric:tabular-nums; color:white; padding:0 4px;
+  border-radius:4px; white-space:nowrap; max-width:100%; box-sizing:border-box;
+  bottom:var(--badge); background:var(--ink);}
+.marker-label[data-value-length="6"]{font-size:10px;}
+.marker-label[data-value-length="7"]{font-size:9px;}
+.vessel.alert{border-color:var(--high-border); animation:vessel-throb 1.35s ease-in-out infinite;}
+@keyframes vessel-throb{0%,100%{box-shadow:0 0 0 0 rgba(255,48,56,0);}50%{box-shadow:0 0 0 1px rgba(255,48,56,.55),0 0 14px rgba(255,48,56,.35);}}
+.vessel-wrap{position:relative;width:116px;height:156px;flex:none;margin:8px 2px 2px 0}
+.vessel-wrap .vessel{transform:scale(1.6);transform-origin:0 8px}
+
+/* ===== status / picker / editor ===== */
+.notice{padding:26px 16px;text-align:center;color:var(--muted);font-size:13px}
+.notice b{color:var(--ink)}
+.picker{display:flex;flex-direction:column;gap:6px;padding:8px 0}
+.picker button{border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);
+  padding:9px 12px;text-align:left;font-weight:600}
+.picker button:hover{border-color:var(--accent)}
+.pickhint{font-size:11px;color:var(--muted);margin-top:6px}
+.modal{position:fixed;inset:0;z-index:99;display:grid;place-items:center;background:rgba(10,18,26,.5);padding:16px}
+.modal-panel{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;
+  width:min(680px,100%);max-height:86vh;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,.4)}
+.modal-head{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.modal-head h3{font-size:15px;font-weight:800}
+.modal-head .sub{font-size:11px;color:var(--muted);margin-top:2px}
+.modal-body{overflow:auto;padding:12px 16px;display:flex;flex-direction:column;gap:10px}
+.frow{display:grid;grid-template-columns:minmax(140px,220px) minmax(0,1fr);gap:10px;align-items:center}
+.frow label{font-size:12px;color:var(--muted-line);font-weight:600;overflow-wrap:anywhere}
+.frow input[type=text],.frow input[type=number],.frow textarea{
+  width:100%;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);
+  padding:7px 9px;font:inherit;font-size:12.5px}
+.frow input:focus,.frow textarea:focus{outline:2px solid var(--accent);outline-offset:1px}
+.frow textarea{min-height:64px;resize:vertical;font-family:ui-monospace,Consolas,monospace}
+.frow .boolwrap{display:flex;align-items:center;gap:6px;font-size:12.5px}
+.fgroup{font-size:11px;font-weight:800;letter-spacing:.06em;color:var(--muted);margin-top:4px}
+.modal-err{background:var(--high-bg);color:var(--high);border-radius:8px;padding:8px 10px;font-size:12px;overflow-wrap:anywhere}
+.modal-foot{display:flex;gap:8px;justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--line)}
+.modal-foot button{border:1px solid var(--line);border-radius:9px;padding:7px 14px;background:var(--card);color:var(--ink);font-size:12.5px;font-weight:700}
+.modal-foot .primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.modal-foot button:disabled{opacity:.5;cursor:not-allowed}
+
+@media (prefers-reduced-motion:reduce){
+  .water,.ripple,.water::before,.water::after,.water.running::after,.water.running .sr,.bub,.vortex,.sr,.stream,.stream::after,.rim,.sheen,.vessel.alert,.tank-hero.refilling .th-ic{animation:none;transition:none}
+  .rbar-mark{transition:none}
+  .switch-track,.switch-track::after{transition:none}
+}
+`;
+
+  // Static SVG literals (no dynamic content) — safe to inline.
+  const DROP_SVG = `<svg viewBox="0 0 24 24"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>`;
+  const METRIC_ICONS = {
+    ph: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3h6M12 3v6l-5.5 9A2 2 0 0 0 8.2 21h7.6a2 2 0 0 0 1.7-3L12 9V3"/><path d="M8 15h8" opacity=".5"/></svg>`,
+    ec: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2 5 13h5l-1 9 8-12h-5l1-8z" stroke-linejoin="round"/></svg>`,
+    do: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="14" r="4"/><circle cx="16" cy="8" r="3"/><circle cx="17" cy="17" r="2"/></svg>`,
+    temp: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13.5V5a2 2 0 1 1 4 0v8.5a4.5 4.5 0 1 1-4 0z"/><path d="M12 9v6" stroke-linecap="round"/></svg>`,
+  };
+  const SW_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="14" r="5"/><path d="M10 9V5h6v4M15 14h5a2 2 0 0 1 2 2v3" stroke-linecap="round"/><path d="M3 19h6" stroke-linecap="round"/></svg>`;
+  const GEAR_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>`;
+
+  const EDITOR_LABELS = {
+    name: "養液桶名稱", subtitle: "副標題",
+    ph_sensor: "pH 感測器", ec_sensor: "EC 感測器", do_sensor: "DO 感測器",
+    temp_sensor: "水溫感測器", level_sensor: "液位感測器", refill_switch: "補水開關",
+    scale_max: "量程上限（m）", refill_low: "補水帶下限（m）", refill_high: "補水帶上限（m）",
+    level_alarm_low: "液位過低告警（m）", level_alarm_high: "液位過高告警（m）",
+    ph_low: "pH 過低警戒", ph_high: "pH 過高警戒", ph_enabled: "啟用 pH 告警",
+    ec_low: "EC 過低警戒", ec_high: "EC 過高警戒", ec_enabled: "啟用 EC 告警",
+    do_low: "DO 過低警戒", do_high: "DO 過高警戒", do_enabled: "啟用 DO 告警",
+    temp_low: "水溫過低警戒", temp_high: "水溫過高警戒", temp_enabled: "啟用水溫告警",
+    event_enabled: "發出 HA 事件", event_type: "警報事件類型", recovery_event_type: "恢復事件類型",
+    action_service: "動作服務（domain.service）", action_data: "動作資料（JSON 物件）",
+  };
+  const EDITOR_GROUPS = {
+    名稱與副標: ["name", "subtitle"],
+    感測器綁定: ["ph_sensor", "ec_sensor", "do_sensor", "temp_sensor", "level_sensor", "refill_switch"],
+    液位與補水帶: ["scale_max", "refill_low", "refill_high", "level_alarm_low", "level_alarm_high"],
+    水質警戒: ["ph_low", "ph_high", "ph_enabled", "ec_low", "ec_high", "ec_enabled",
+      "do_low", "do_high", "do_enabled", "temp_low", "temp_high", "temp_enabled"],
+    事件與服務: ["event_enabled", "event_type", "recovery_event_type", "action_service", "action_data"],
+  };
+
+  // --------------------------------------------------------------------- card
+  class NutrientTankCard extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" });
+      this._hass = null;
+      this._config = null;
+      this._cfg = null;
+      this._meta = null;
+      this._error = null;
+      this._entries = null;
+      this._entryId = null;
+      this._editorOpen = false;
+      this._saving = false;
+      this._displayed = {};
+      this._dirTimers = {};
+      this._cfgFetchedAt = 0;
+      this._configPromise = null;
+      this._sig = null;
+      this._bound = false;
+    }
+
+    static getConfigElement() {
+      return null; // the in-card gear editor is the canonical UI
+    }
+
+    static getStubConfig() {
+      return { type: `custom:${TAG}` };
+    }
+
+    set config(value) {
+      this._config = value;
+      if (value && value.entry) this._entryId = value.entry;
+    }
+
+    get config() {
+      return this._config;
+    }
+
+    set hass(value) {
+      this._hass = value;
+      this._onHass();
+    }
+
+    get hass() {
+      return this._hass;
+    }
+
+    connectedCallback() {
+      if (!this._bound) {
+        // CARD_CSS is a static constant of this module — no dynamic content.
+        this.shadowRoot.innerHTML = `<style>${CARD_CSS}</style><div id="root"></div>`;
+        this._root = this.shadowRoot.getElementById("root");
+        this._root.addEventListener("click", (e) => this._onClick(e));
+        this._bound = true;
+      }
+      this._loadConfig(true);
+    }
+
+    disconnectedCallback() {
+      for (const timer of Object.values(this._dirTimers)) clearTimeout(timer);
+      this._dirTimers = {};
+    }
+
+    // ---- backend transport -------------------------------------------------
+    async _send(type, extra) {
+      return this._hass.connection.sendMessagePromise({ type, version: 1, ...extra });
+    }
+
+    async _ensureEntries() {
+      if (this._entries !== null) return;
+      try {
+        const res = await this._send(`${DOMAIN}/entries_get`);
+        this._entries = res.entries || [];
+      } catch (err) {
+        this._entries = [];
+        this._error = mapError(err);
+      }
+    }
+
+    async _loadConfig(force) {
+      if (!this._hass || !this._hass.connection) return;
+      const now = Date.now();
+      if (!force && this._cfg && now - this._cfgFetchedAt < CONFIG_TTL_MS) return;
+      if (this._configPromise) return this._configPromise;
+      this._configPromise = (async () => {
+        try {
+          await this._ensureEntries();
+          const entryId = this._entryId
+            || (this._entries && this._entries.length === 1 ? this._entries[0].entry_id : null);
+          if (!entryId) {
+            this._cfg = null;
+            this._error = null;
+            return;
+          }
+          if (entryId !== this._entryId) this._entryId = entryId;
+          const res = await this._send(`${DOMAIN}/config_get`, { entry_id: entryId });
+          this._cfg = res.tank;
+          this._meta = { revision: res.revision, fields: res.fields || [], field_types: res.field_types || {} };
+          this._cfgFetchedAt = Date.now();
+          this._error = null;
+        } catch (err) {
+          this._error = mapError(err);
+          this._cfgFetchedAt = Date.now();
+        } finally {
+          this._configPromise = null;
+          this._sig = null;
+          this._onHass();
+        }
+      })();
+      return this._configPromise;
+    }
+
+    // ---- rendering -----------------------------------------------------------
+    _title() {
+      if (this._config && this._config.title) return String(this._config.title);
+      if (this._cfg && this._cfg.name) return String(this._cfg.name);
+      const entry = (this._entries || []).find((e) => e.entry_id === this._entryId);
+      return entry ? entry.name : "養液桶";
+    }
+
+    _subtitle() {
+      if (this._cfg && this._cfg.subtitle) return String(this._cfg.subtitle);
+      return "水耕養液監測";
+    }
+
+    _isDark() {
+      return Boolean(this._hass && this._hass.themes && this._hass.themes.darkMode);
+    }
+
+    _signature() {
+      const t = this._cfg || {};
+      return JSON.stringify([
+        this._entryId, this._error, this._isDark(),
+        t.name, t.subtitle, t.scale_max, t.refill_low, t.refill_high,
+        t.level_alarm_low, t.level_alarm_high,
+        METRICS.map((k) => [t[`${k}_sensor`], t[`${k}_low`], t[`${k}_high`], t[`${k}_enabled`]]),
+        t.level_sensor, t.refill_switch,
+      ]);
+    }
+
+    _metricState(key, ev) {
+      const bound = Boolean(this._cfg && this._cfg[`${key}_sensor`]);
+      if (!bound) return "unbound";
+      const value = ev.values[key];
+      if (value === null) return "unavailable";
+      if (ev.alarms[key]) {
+        const low = this._cfg[`${key}_low`];
+        return low !== undefined && low !== null && value < low ? "low" : "high";
+      }
+      return "ok";
+    }
+
+    _statePillHtml(state) {
+      if (state === "ok") return `<span class="pill good mp-state">正常</span>`;
+      if (state === "high") return `<span class="pill high mp-state">過高</span>`;
+      if (state === "low") return `<span class="pill lowv mp-state">過低</span>`;
+      if (state === "unavailable") return `<span class="pill wait mp-state">無讀值</span>`;
+      return `<span class="pill mp-state">未綁定</span>`;
+    }
+
+    _anomaliesHtml(ev, refillOn) {
+      const pills = [];
+      if (ev.levelLow) pills.push(`<span class="pill high">液位過低告警</span>`);
+      if (ev.levelHigh) pills.push(`<span class="pill high">液位過高告警</span>`);
+      if (refillOn) pills.push(`<span class="pill run">補水中</span>`);
+      const active = METRICS.filter((k) => ev.alarms[k]);
+      let count = pills.length;
+      for (const key of active.slice(0, 2)) {
+        const low = this._cfg ? this._cfg[`${key}_low`] : undefined;
+        const isBelow = low !== undefined && low !== null && ev.values[key] < low;
+        pills.push(`<span class="pill ${isBelow ? "lowv" : "high"}">${MNAME[key]} ${isBelow ? "低於" : "高於"}警戒</span>`);
+        count += 1;
+      }
+      if (active.length > 2) {
+        pills.push(`<span class="pill">+${active.length - 2}</span>`);
+        count += 1;
+      }
+      if (count === 0) pills.push(`<span class="pill good">所有警戒正常</span>`);
+      return pills.join("");
+    }
+
+    _relationFor(ev) {
+      switch (ev.relation) {
+        case "below_band": return { text: "↓ 低於補水門檻", tone: "alarm" };
+        case "above_band": return { text: "↑ 高於補水門檻", tone: "limit" };
+        case "in_band": return { text: "水位在補水門檻內", tone: "" };
+        case "no_band": return { text: "補水帶未設定", tone: "" };
+        default: return { text: "液位讀值無法解析", tone: "" };
+      }
+    }
+
+    _levelPillHtml(tank, ev, level) {
+      if (!tank.level_sensor) return `<span class="pill" data-slot="level-pill">未綁定</span>`;
+      if (level === null) return `<span class="pill wait" data-slot="level-pill">無讀值</span>`;
+      if (ev.levelLow) return `<span class="pill high" data-slot="level-pill">過低</span>`;
+      if (ev.levelHigh) return `<span class="pill high" data-slot="level-pill">過高</span>`;
+      return `<span class="pill good" data-slot="level-pill">正常</span>`;
+    }
+
+    _markerHtml(side, mark, labelText) {
+      if (mark === null) return "";
+      return `
+        <span class="vessel-marker ${side}" aria-hidden="true"></span>
+        <span class="marker-connector ${side}" aria-hidden="true"></span>
+        <span class="marker-label ${side}" aria-hidden="true" data-value-length="6" title="${esc(labelText)}">${esc(labelText)}</span>`;
+    }
+
+    _renderFull() {
+      const root = this._root;
+      if (!root) return;
+      const dark = this._isDark();
+
+      if (this._error && !this._cfg) {
+        root.innerHTML = `<div class="shell${dark ? " dark" : ""}"><div class="notice"><b>養液桶狀態卡</b><br>${esc(this._error)}</div></div>`;
+        return;
+      }
+      if (!this._entryId && this._entries && this._entries.length > 1) {
+        root.innerHTML = `<div class="shell${dark ? " dark" : ""}">
+          <div class="head"><span class="dropicon" aria-hidden="true">${DROP_SVG}</span>
+            <div><h2>養液桶狀態卡</h2><div class="sub">請選擇要綁定的養液桶</div></div></div>
+          <div class="picker">${this._entries.map((entry) =>
+            `<button type="button" data-act="pick" data-entry="${esc(entry.entry_id)}">${esc(entry.name)}${entry.loaded ? "" : "（未載入）"}</button>`).join("")}</div>
+          <div class="pickhint">提示：在卡片 YAML 加入 <code>entry: &lt;entry_id&gt;</code> 可固定綁定。</div>
+        </div>`;
+        return;
+      }
+      if (!this._cfg) {
+        root.innerHTML = `<div class="shell${dark ? " dark" : ""}"><div class="notice">載入養液桶設定中…</div></div>`;
+        return;
+      }
+
+      const tank = this._cfg;
+      const ev = evalDisplay(tank, this._hass);
+      const refillEntity = tank.refill_switch;
+      const refillState = refillEntity && this._hass.states ? this._hass.states[refillEntity] : null;
+      const refillOn = Boolean(refillState && refillState.state === "on");
+      const scale = tank.scale_max;
+      const level = ev.values.level;
+      const bandLow = tank.refill_low;
+      const bandHigh = tank.refill_high;
+      const hasBand = bandLow != null && bandHigh != null;
+      const pct = level !== null && scale ? Math.max(0, Math.min(100, (level / scale) * 100)) : 0;
+      const lowMark = hasBand && scale ? Math.max(0, Math.min(100, (bandLow / scale) * 100)) : null;
+      const highMark = hasBand && scale ? Math.max(0, Math.min(100, (bandHigh / scale) * 100)) : null;
+      const rel = this._relationFor(ev);
+      const levelAlarm = ev.levelLow || ev.levelHigh;
+      const refilling = refillOn && !ev.levelLow;
+
+      const metricPanels = METRICS.map((key) => {
+        const bound = Boolean(tank[`${key}_sensor`]);
+        const state = this._metricState(key, ev);
+        const value = ev.values[key];
+        const sample = bound ? stateSample(this._hass, tank[`${key}_sensor`]) : null;
+        const unit = sample && sample.unit ? sample.unit : "";
+        const lo = tank[`${key}_low`];
+        const hi = tank[`${key}_high`];
+        const hasThr = lo != null && hi != null;
+        const geom = hasThr ? rbarGeom(lo, hi) : null;
+        const markPos = geom && value !== null ? rbarPos(geom, value) : 50;
+        const bandStyle = geom
+          ? `left:${rbarPos(geom, geom.lo)}%;width:${rbarPos(geom, geom.hi) - rbarPos(geom, geom.lo)}%`
+          : "left:0;width:0";
+        const endLo = hasThr ? fmt(lo, key === "temp" ? 0 : 1) : "–";
+        const endHi = hasThr ? fmt(hi, key === "temp" ? 0 : 1) : "–";
+        return `
+        <div class="mpanel ${state === "unbound" ? "unbound" : ""} ${ev.alarms[key] ? "alarm" : ""}" data-m="${key}" title="${esc(MNAME[key])}">
+          <div class="mp-top">
+            <span class="mp-ic">${METRIC_ICONS[key]}</span>
+            <span class="mp-name">${esc(MNAME[key])}${state === "unbound" ? `<span class="unbound-tag">未綁定</span>` : ""}</span>
+            ${this._statePillHtml(state)}
+          </div>
+          <div class="mp-valrow">
+            <span class="mp-val" data-val="${key}">${state === "unbound" || value === null ? "—" : fmt(value, DP[key])}</span>
+            <span class="mp-unit">${esc(unit)}</span>
+            <span class="m-arrow">↑</span>
+          </div>
+          <div class="rbar">
+            <div class="rbar-track">
+              <div class="rbar-band" style="${bandStyle}"></div>
+              <div class="rbar-mark" style="left:${markPos}%;${value === null || !bound ? "opacity:.35" : ""}"></div>
+            </div>
+            <div class="rbar-ends"><span>${endLo}</span><span></span><span>${endHi}</span></div>
+          </div>
+        </div>`;
+      }).join("");
+
+      const alarmLow = tank.level_alarm_low;
+      const alarmHigh = tank.level_alarm_high;
+      const alarmFacts = alarmLow == null && alarmHigh == null
+        ? "—"
+        : `${alarmLow == null ? "" : `&lt;${fmt(alarmLow, 2)}`}${alarmLow != null && alarmHigh != null ? " / " : ""}${alarmHigh == null ? "" : `&gt;${fmt(alarmHigh, 2)}`}`;
+
+      // All dynamic interpolations below pass through esc() or fmt(); the rest
+      // is fixed markup of this module (see the XSS note in the file header).
+      root.innerHTML = `
+      <div class="shell${dark ? " dark" : ""}" aria-label="${esc(this._title())} 狀態卡">
+        <header class="head">
+          <span class="dropicon" aria-hidden="true">${DROP_SVG}</span>
+          <div>
+            <h2>${esc(this._title())}</h2>
+            <div class="sub">${esc(this._subtitle())}</div>
+          </div>
+          <div class="anom-area" role="status" aria-live="polite">${this._anomaliesHtml(ev, refillOn)}</div>
+          <button class="gear" type="button" aria-label="編輯設定" title="編輯設定" data-act="gear">${GEAR_SVG}</button>
+        </header>
+        <div class="layout">
+          <div class="panel tank-hero ${levelAlarm ? "alarm" : ""} ${refilling ? "refilling" : ""}">
+            <div class="th-head">
+              <span class="th-ic" aria-hidden="true">${DROP_SVG}</span>
+              <span class="th-name">液位深度</span>
+              ${this._levelPillHtml(tank, ev, level)}
+            </div>
+            <div class="th-body">
+              <div class="vessel-wrap">
+                <span class="vessel ${levelAlarm ? "alert" : ""} ${refilling ? "running" : ""} ${level !== null && level <= 0.01 ? "dry" : ""}"
+                  data-slot="vessel" role="meter"
+                  aria-valuemin="0"${scale != null ? ` aria-valuemax="${esc(fmt(scale, 2))}"` : ""}${level !== null ? ` aria-valuenow="${fmt(level, 2)}"` : ""}
+                  aria-label="${scale != null ? `水位量程：0–${esc(fmt(scale, 2))} m` : "水位量程"}"
+                  ${lowMark !== null && highMark !== null ? "data-both-markers" : ""}
+                  style="--level:${pct}%;${lowMark !== null ? `--low-mark:${lowMark}%;` : ""}${highMark !== null ? `--high-mark:${highMark}%;` : ""}">
+                  <span class="vclip"><span class="water ${level !== null && hasBand && level >= bandHigh ? "full" : ""} ${level !== null && hasBand && level < bandLow ? "alert" : ""} ${refilling ? "running" : ""}" data-slot="water" style="height:${pct}%">
+                    <span class="bub b1"></span><span class="bub b2"></span>
+                    <span class="ripple"><span class="vortex"></span><span class="sr"></span><span class="sr s2"></span></span>
+                  </span></span>
+                  <span class="sheen"></span><span class="stream"></span><span class="rim"></span>
+                  ${this._markerHtml("low", lowMark, `低補水 ${bandLow != null ? fmt(bandLow, 2) : "?"} m`)}
+                  ${this._markerHtml("high", highMark, `高補水 ${bandHigh != null ? fmt(bandHigh, 2) : "?"} m`)}
+                </span>
+              </div>
+              <div class="th-read">
+                <div class="th-valrow"><span class="value" data-val="level">${level === null ? "—" : fmt(level, DP.level)}</span><small> m</small></div>
+                <span class="relation" data-slot="relation" data-tone="${rel.tone}">${esc(rel.text)}</span>
+                <div class="th-facts">
+                  <span>量程 <b>${scale != null ? `${fmt(0, 2)} – ${esc(fmt(scale, 2))} m` : "未設定"}</b></span>
+                  <span>補水帶 <b>${hasBand ? `${esc(fmt(bandLow, 2))} – ${esc(fmt(bandHigh, 2))} m` : "未設定"}</b></span>
+                  <span>告警 <b>${alarmFacts}</b></span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="mwrap"><div class="mgrid">${metricPanels}</div></div>
+          <footer class="t3">
+            <div class="sw-row">
+              <span class="sw-ic" aria-hidden="true">${SW_SVG}</span>
+              <span class="sw-name">補水開關</span>
+              <span class="sw-mode">${refillEntity ? `手動模式 · ${esc(refillEntity)}` : "未綁定開關"}</span>
+              <button class="mode-switch" type="button" role="switch" data-act="refill"
+                aria-checked="${refillOn}" aria-label="補水開關"${refillEntity ? "" : " disabled"}>
+                <span class="sw-state" data-slot="sw-state">${refillEntity ? (refillOn ? "運轉中" : "關閉") : "—"}</span>
+                <span class="switch-track" aria-hidden="true"></span>
+              </button>
+            </div>
+          </footer>
+        </div>
+      </div>`;
+      this._displayed = {};
+    }
+
+    _onHass() {
+      if (!this._hass || !this._root) return;
+      if (Date.now() - this._cfgFetchedAt > CONFIG_TTL_MS && !this._configPromise && !this._editorOpen) {
+        this._loadConfig(false);
+      }
+      const sig = this._signature();
+      if (sig !== this._sig || !this._root.querySelector(".shell")) {
+        this._sig = sig;
+        this._renderFull();
+      }
+      if (this._cfg) this._updateLive();
+    }
+
+    /** Targeted updates that preserve CSS transitions and animations. */
+    _updateLive() {
+      const root = this._root;
+      const tank = this._cfg;
+      const ev = evalDisplay(tank, this._hass);
+      const scale = tank.scale_max;
+      const level = ev.values.level;
+      const bandLow = tank.refill_low;
+      const bandHigh = tank.refill_high;
+      const hasBand = bandLow != null && bandHigh != null;
+      const refillEntity = tank.refill_switch;
+      const refillState = refillEntity && this._hass.states ? this._hass.states[refillEntity] : null;
+      const refillOn = Boolean(refillState && refillState.state === "on");
+      const refilling = refillOn && !ev.levelLow;
+      const levelAlarm = ev.levelLow || ev.levelHigh;
+
+      const vessel = root.querySelector('[data-slot="vessel"]');
+      const water = root.querySelector('[data-slot="water"]');
+      if (vessel && water) {
+        const pct = level !== null && scale ? Math.max(0, Math.min(100, (level / scale) * 100)) : 0;
+        vessel.style.setProperty("--level", `${pct}%`);
+        water.style.height = `${pct}%`;
+        if (level !== null) vessel.setAttribute("aria-valuenow", fmt(level, 2));
+        water.classList.toggle("full", level !== null && hasBand && level >= bandHigh);
+        water.classList.toggle("alert", level !== null && hasBand && level < bandLow);
+        water.classList.toggle("running", refilling);
+        vessel.classList.toggle("alert", levelAlarm);
+        vessel.classList.toggle("running", refilling);
+        vessel.classList.toggle("dry", level !== null && level <= 0.01);
+        const hero = root.querySelector(".tank-hero");
+        if (hero) hero.classList.toggle("refilling", refilling);
+      }
+      const relEl = root.querySelector('[data-slot="relation"]');
+      if (relEl) {
+        const rel = this._relationFor(ev);
+        relEl.textContent = rel.text;
+        relEl.dataset.tone = rel.tone;
+      }
+      const pillSlot = root.querySelector('[data-slot="level-pill"]');
+      if (pillSlot) pillSlot.outerHTML = this._levelPillHtml(tank, ev, level);
+
+      const anom = root.querySelector(".anom-area");
+      if (anom) anom.innerHTML = this._anomaliesHtml(ev, refillOn);
+
+      for (const key of METRICS) {
+        const panel = root.querySelector(`.mpanel[data-m="${key}"]`);
+        if (!panel) continue;
+        const value = ev.values[key];
+        const state = this._metricState(key, ev);
+        panel.classList.toggle("alarm", Boolean(ev.alarms[key]));
+        const stateEl = panel.querySelector(".mp-state");
+        if (stateEl) stateEl.outerHTML = this._statePillHtml(state);
+        const valEl = panel.querySelector("[data-val]");
+        const prev = this._displayed[key];
+        if (value === null || value === undefined) {
+          if (valEl) valEl.textContent = "—";
+          this._displayed[key] = null;
+        } else if (prev === undefined || prev === null) {
+          if (valEl) valEl.textContent = fmt(value, DP[key]);
+          this._displayed[key] = value;
+        } else if (Math.abs(prev - value) > 1e-9) {
+          animate(valEl, prev, value, DP[key]);
+          panel.dataset.dir = value > prev ? "up" : "down";
+          const arrow = panel.querySelector(".m-arrow");
+          if (arrow) arrow.textContent = value > prev ? "↑" : "↓";
+          clearTimeout(this._dirTimers[key]);
+          this._dirTimers[key] = setTimeout(() => { delete panel.dataset.dir; }, 2600);
+          this._displayed[key] = value;
+        }
+        const lo = tank[`${key}_low`];
+        const hi = tank[`${key}_high`];
+        if (lo != null && hi != null) {
+          const geom = rbarGeom(lo, hi);
+          const mark = panel.querySelector(".rbar-mark");
+          if (mark && value !== null) {
+            mark.style.left = `${rbarPos(geom, value)}%`;
+            mark.style.opacity = "1";
+          }
+        }
+      }
+
+      const lvlEl = root.querySelector('[data-val="level"]');
+      if (lvlEl) {
+        const prev = this._displayed.level;
+        if (level === null || level === undefined) {
+          lvlEl.textContent = "—";
+          this._displayed.level = null;
+        } else if (prev !== undefined && prev !== null && Math.abs(prev - level) > 1e-9) {
+          animate(lvlEl, prev, level, DP.level);
+          this._displayed.level = level;
+        } else if (prev === undefined || prev === null) {
+          lvlEl.textContent = fmt(level, DP.level);
+          this._displayed.level = level;
+        }
+      }
+
+      const swBtn = root.querySelector('[data-act="refill"]');
+      const swState = root.querySelector('[data-slot="sw-state"]');
+      if (swBtn && swState) {
+        swBtn.setAttribute("aria-checked", String(refillOn));
+        swState.textContent = refillEntity ? (refillOn ? "運轉中" : "關閉") : "—";
+      }
+    }
+
+    // ---- events ----------------------------------------------------------------
+    _onClick(e) {
+      const target = e.target.closest("[data-act]");
+      if (!target) {
+        if (e.target.classList && e.target.classList.contains("modal") && this._editorOpen) this._closeEditor();
+        return;
+      }
+      const act = target.dataset.act;
+      if (act === "gear") this._openEditor();
+      else if (act === "pick") {
+        this._entryId = target.dataset.entry;
+        this._cfg = null;
+        this._sig = null;
+        this._loadConfig(true);
+      } else if (act === "refill") {
+        const entity = this._cfg && this._cfg.refill_switch;
+        if (!entity || target.disabled) return;
+        const state = this._hass.states[entity];
+        const on = Boolean(state && state.state === "on");
+        this._hass.callService("switch", on ? "turn_off" : "turn_on", { entity_id: entity });
+      } else if (act === "editor-close") this._closeEditor();
+      else if (act === "editor-save") this._saveEditor();
+    }
+
+    // ---- editor ------------------------------------------------------------------
+    async _openEditor() {
+      await this._loadConfig(true);
+      this._editorOpen = true;
+      this._renderEditor();
+    }
+
+    _closeEditor() {
+      this._editorOpen = false;
+      this._closeEditorDom();
+    }
+
+    _fieldHtml(key, type, value) {
+      const label = esc(EDITOR_LABELS[key] || key);
+      const id = `f_${key}`;
+      if (type === "bool") {
+        return `<div class="frow"><label for="${id}">${label}</label>
+          <span class="boolwrap"><input type="checkbox" id="${id}" data-field="${esc(key)}"${value ? " checked" : ""}>啟用</span></div>`;
+      }
+      if (type === "json") {
+        const text = value === undefined || value === null ? "" : JSON.stringify(value, null, 1);
+        return `<div class="frow"><label for="${id}">${label}</label>
+          <textarea id="${id}" data-field="${esc(key)}" placeholder='{"message": "DO {value}"}'>${esc(text)}</textarea></div>`;
+      }
+      const inputType = type === "number" ? "number" : "text";
+      const text = value === undefined || value === null ? "" : String(value);
+      const placeholder = type === "entity" ? "sensor.xxx" : type === "switch" ? "switch.xxx" : type === "service" ? "domain.service" : "";
+      return `<div class="frow"><label for="${id}">${label}</label>
+        <input type="${inputType}" step="any" id="${id}" data-field="${esc(key)}" value="${esc(text)}" placeholder="${esc(placeholder)}"></div>`;
+    }
+
+    _renderEditor() {
+      if (!this._meta || !this._root) return;
+      this._closeEditorDom();
+      const fields = this._meta.fields || [];
+      const types = this._meta.field_types || {};
+      const tank = this._cfg || {};
+      const rendered = new Set();
+      const sections = [];
+      for (const [groupName, keys] of Object.entries(EDITOR_GROUPS)) {
+        const present = keys.filter((k) => fields.includes(k));
+        if (!present.length) continue;
+        present.forEach((k) => rendered.add(k));
+        sections.push(`<div class="fgroup">${esc(groupName)}</div>`
+          + present.map((key) => this._fieldHtml(key, types[key] || "text", tank[key])).join(""));
+      }
+      const rest = fields.filter((k) => !rendered.has(k));
+      if (rest.length) {
+        sections.push(`<div class="fgroup">其他</div>`
+          + rest.map((key) => this._fieldHtml(key, types[key] || "text", tank[key])).join(""));
+      }
+      const modal = document.createElement("div");
+      modal.className = "modal";
+      modal.setAttribute("role", "dialog");
+      modal.setAttribute("aria-modal", "true");
+      // Fixed markup + esc()-d labels/values only (see the file-header XSS note).
+      modal.innerHTML = `
+        <div class="modal-panel">
+          <div class="modal-head">
+            <div><h3>編輯設定 — ${esc(this._title())}</h3>
+            <div class="sub">與後台「設定」流程共用同一欄位結構；清空欄位＝清除該項。儲存時由後端驗證（CAS）。</div></div>
+          </div>
+          <div class="modal-body">
+            <div class="modal-err" data-slot="editor-err" hidden></div>
+            ${sections.join("")}
+          </div>
+          <div class="modal-foot">
+            <button type="button" data-act="editor-close">取消</button>
+            <button type="button" class="primary" data-act="editor-save">儲存</button>
+          </div>
+        </div>`;
+      this._root.appendChild(modal);
+    }
+
+    _closeEditorDom() {
+      const modal = this._root.querySelector(".modal");
+      if (modal) modal.remove();
+    }
+
+    async _saveEditor() {
+      if (!this._meta || this._saving) return;
+      const modal = this._root.querySelector(".modal");
+      if (!modal) return;
+      const errBox = modal.querySelector('[data-slot="editor-err"]');
+      const saveBtn = modal.querySelector('[data-act="editor-save"]');
+      this._saving = true;
+      if (errBox) errBox.hidden = true;
+      if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "儲存中…"; }
+      try {
+        const changes = {};
+        for (const input of modal.querySelectorAll("[data-field]")) {
+          const key = input.dataset.field;
+          const type = this._meta.field_types[key] || "text";
+          const current = this._cfg ? this._cfg[key] : undefined;
+          let value = null;
+          if (type === "bool") {
+            value = Boolean(input.checked);
+          } else if (type === "number") {
+            const text = String(input.value ?? "").trim();
+            if (text !== "") {
+              const num = Number(text);
+              if (!Number.isFinite(num)) throw new Error(`${EDITOR_LABELS[key] || key} 必須是數字`);
+              value = num;
+            }
+          } else if (type === "json") {
+            const text = String(input.value ?? "").trim();
+            if (text !== "") {
+              let parsed;
+              try { parsed = JSON.parse(text); } catch { throw new Error(`${EDITOR_LABELS[key] || key} 必須是合法 JSON 物件`); }
+              if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+                throw new Error(`${EDITOR_LABELS[key] || key} 必須是 JSON 物件`);
+              }
+              value = parsed;
+            }
+          } else {
+            const text = String(input.value ?? "").trim();
+            value = text === "" ? null : text;
+          }
+          const same = (value === null && (current === undefined || current === null || current === ""))
+            || (value !== null && current === value)
+            || (type === "json" && value !== null && current !== undefined
+              && JSON.stringify(value) === JSON.stringify(current));
+          if (!same) changes[key] = value;
+        }
+        const res = await this._send(`${DOMAIN}/config_save`, {
+          entry_id: this._entryId,
+          if_revision: this._meta.revision,
+          changes,
+        });
+        this._cfg = res.tank;
+        this._meta = { ...this._meta, revision: res.revision };
+        this._cfgFetchedAt = Date.now();
+        this._editorOpen = false;
+        this._sig = null;
+        this._closeEditorDom();
+        this._onHass();
+      } catch (err) {
+        const text = mapError(err);
+        if (errBox) { errBox.textContent = text; errBox.hidden = false; }
+        if (text.includes("重新載入")) {
+          await this._loadConfig(true);
+          this._editorOpen = true;
+          this._renderEditor();
+        }
+      } finally {
+        this._saving = false;
+        if (saveBtn && saveBtn.isConnected) { saveBtn.disabled = false; saveBtn.textContent = "儲存"; }
+      }
+    }
+  }
+
+  if (!customElements.get(TAG)) customElements.define(TAG, NutrientTankCard);
+
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: TAG,
+    name: "UNiNUS Nutrient Tank",
+    description: "養液桶狀態卡：液位動畫、水質警戒（pH/EC/DO/水溫）與補水控制",
+  });
+})();

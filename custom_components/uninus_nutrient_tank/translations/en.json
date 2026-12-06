@@ -1,0 +1,82 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add nutrient tank",
+        "description": "One entry per nutrient tank. Name is required; every other field is optional and can be edited later from the tank's Configure flow or the dashboard card editor.",
+        "data": {
+          "name": "Tank name",
+          "subtitle": "Subtitle",
+          "ph_sensor": "pH sensor",
+          "ec_sensor": "EC sensor",
+          "do_sensor": "DO sensor",
+          "temp_sensor": "Temperature sensor",
+          "level_sensor": "Level sensor",
+          "refill_switch": "Refill switch",
+          "scale_max": "Gauge scale maximum (m)",
+          "refill_low": "Refill band low (m)",
+          "refill_high": "Refill band high (m)",
+          "level_alarm_low": "Level low alarm (m)",
+          "level_alarm_high": "Level high alarm (m)",
+          "ph_low": "pH low warning",
+          "ph_high": "pH high warning",
+          "ph_enabled": "pH alarm enabled",
+          "ec_low": "EC low warning",
+          "ec_high": "EC high warning",
+          "ec_enabled": "EC alarm enabled",
+          "do_low": "DO low warning",
+          "do_high": "DO high warning",
+          "do_enabled": "DO alarm enabled",
+          "temp_low": "Temperature low warning",
+          "temp_high": "Temperature high warning",
+          "temp_enabled": "Temperature alarm enabled",
+          "event_enabled": "Fire Home Assistant events",
+          "event_type": "Alarm event type",
+          "recovery_event_type": "Recovery event type",
+          "action_service": "Action service (domain.service)",
+          "action_data": "Action data (JSON object)"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Nutrient tank settings",
+        "description": "The same fields as the setup flow and the card editor — one shared field structure.",
+        "data": {
+          "name": "Tank name",
+          "subtitle": "Subtitle",
+          "ph_sensor": "pH sensor",
+          "ec_sensor": "EC sensor",
+          "do_sensor": "DO sensor",
+          "temp_sensor": "Temperature sensor",
+          "level_sensor": "Level sensor",
+          "refill_switch": "Refill switch",
+          "scale_max": "Gauge scale maximum (m)",
+          "refill_low": "Refill band low (m)",
+          "refill_high": "Refill band high (m)",
+          "level_alarm_low": "Level low alarm (m)",
+          "level_alarm_high": "Level high alarm (m)",
+          "ph_low": "pH low warning",
+          "ph_high": "pH high warning",
+          "ph_enabled": "pH alarm enabled",
+          "ec_low": "EC low warning",
+          "ec_high": "EC high warning",
+          "ec_enabled": "EC alarm enabled",
+          "do_low": "DO low warning",
+          "do_high": "DO high warning",
+          "do_enabled": "DO alarm enabled",
+          "temp_low": "Temperature low warning",
+          "temp_high": "Temperature high warning",
+          "temp_enabled": "Temperature alarm enabled",
+          "event_enabled": "Fire Home Assistant events",
+          "event_type": "Alarm event type",
+          "recovery_event_type": "Recovery event type",
+          "action_service": "Action service (domain.service)",
+          "action_data": "Action data (JSON object)"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,82 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "新增養液桶",
+        "description": "一個設定條目對應一個養液桶。名稱為必填；其他欄位皆可選，之後可於「設定」流程或儀表板卡片編輯器修改。",
+        "data": {
+          "name": "養液桶名稱",
+          "subtitle": "副標題",
+          "ph_sensor": "pH 感測器",
+          "ec_sensor": "EC 感測器",
+          "do_sensor": "DO 感測器（溶氧）",
+          "temp_sensor": "水温感測器",
+          "level_sensor": "液位感測器",
+          "refill_switch": "補水開關",
+          "scale_max": "量程上限（m）",
+          "refill_low": "補水帶下限（m）",
+          "refill_high": "補水帶上限（m）",
+          "level_alarm_low": "液位過低告警（m）",
+          "level_alarm_high": "液位過高告警（m）",
+          "ph_low": "pH 過低警戒",
+          "ph_high": "pH 過高警戒",
+          "ph_enabled": "啟用 pH 告警",
+          "ec_low": "EC 過低警戒",
+          "ec_high": "EC 過高警戒",
+          "ec_enabled": "啟用 EC 告警",
+          "do_low": "DO 過低警戒",
+          "do_high": "DO 過高警戒",
+          "do_enabled": "啟用 DO 告警",
+          "temp_low": "水溫過低警戒",
+          "temp_high": "水溫過高警戒",
+          "temp_enabled": "啟用水温告警",
+          "event_enabled": "發出 Home Assistant 事件",
+          "event_type": "警報事件類型",
+          "recovery_event_type": "恢復事件類型",
+          "action_service": "動作服務（domain.service）",
+          "action_data": "動作資料（JSON 物件）"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "養液桶設定",
+        "description": "與新增流程、卡片編輯器相同的欄位結構——一份共用欄位定義。",
+        "data": {
+          "name": "養液桶名稱",
+          "subtitle": "副標題",
+          "ph_sensor": "pH 感測器",
+          "ec_sensor": "EC 感測器",
+          "do_sensor": "DO 感測器（溶氧）",
+          "temp_sensor": "水温感測器",
+          "level_sensor": "液位感測器",
+          "refill_switch": "補水開關",
+          "scale_max": "量程上限（m）",
+          "refill_low": "補水帶下限（m）",
+          "refill_high": "補水帶上限（m）",
+          "level_alarm_low": "液位過低告警（m）",
+          "level_alarm_high": "液位過高告警（m）",
+          "ph_low": "pH 過低警戒",
+          "ph_high": "pH 過高警戒",
+          "ph_enabled": "啟用 pH 告警",
+          "ec_low": "EC 過低警戒",
+          "ec_high": "EC 過高警戒",
+          "ec_enabled": "啟用 EC 告警",
+          "do_low": "DO 過低警戒",
+          "do_high": "DO 過高警戒",
+          "do_enabled": "啟用 DO 告警",
+          "temp_low": "水溫過低警戒",
+          "temp_high": "水溫過高警戒",
+          "temp_enabled": "啟用水温告警",
+          "event_enabled": "發出 Home Assistant 事件",
+          "event_type": "警報事件類型",
+          "recovery_event_type": "恢復事件類型",
+          "action_service": "動作服務（domain.service）",
+          "action_data": "動作資料（JSON 物件）"
+        }
+      }
+    }
+  }
+}

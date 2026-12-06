@@ -1,0 +1,20 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install dependencies
+        run: pip install "homeassistant==2025.12.0" pytest
+      - name: Unit tests (pure logic, no HA instance)
+        run: python -m pytest tests/ -q
+      - name: Card syntax check
+        run: node --check custom_components/uninus_nutrient_tank/dashboard.js
