@@ -425,14 +425,6 @@ button{font:inherit;cursor:pointer}
     event_enabled: "發出 HA 事件", event_type: "警報事件類型", recovery_event_type: "恢復事件類型",
     action_service: "動作服務（domain.service）", action_data: "動作資料（JSON 物件）",
   };
-  const EDITOR_GROUPS = {
-    名稱與副標: ["name", "subtitle"],
-    感測器綁定: ["ph_sensor", "ec_sensor", "do_sensor", "temp_sensor", "level_sensor", "refill_switch"],
-    液位與補水帶: ["scale_max", "refill_low", "refill_high", "level_alarm_low", "level_alarm_high"],
-    水質警戒: ["ph_low", "ph_high", "ph_enabled", "ec_low", "ec_high", "ec_enabled",
-      "do_low", "do_high", "do_enabled", "temp_low", "temp_high", "temp_enabled"],
-    事件與服務: ["event_enabled", "event_type", "recovery_event_type", "action_service", "action_data"],
-  };
 
   // --------------------------------------------------------------------- card
   class NutrientTankCard extends HTMLElement {
@@ -974,46 +966,94 @@ button{font:inherit;cursor:pointer}
 
   const EDITOR_CSS = `
 :host{display:block}
-.settings{color:var(--primary-text-color,#1c2b36);font-size:14px;line-height:1.5;padding:2px}
+.settings{container:editor/inline-size;color:var(--primary-text-color,#1c2b36);font-size:14px;line-height:1.5;padding:2px}
 .notice{padding:18px 6px;color:var(--secondary-text-color,#5b7286);font-size:13px}
 .notice.err{color:var(--error-color,#b3261e)}
-.esec{margin-bottom:16px}
-.esec h4{font-size:12px;font-weight:800;letter-spacing:.04em;color:var(--secondary-text-color,#5b7286);margin:0 0 8px}
-.erow{display:grid;grid-template-columns:minmax(130px,215px) minmax(0,1fr);gap:10px;align-items:center;margin-bottom:8px}
-.erow>label{font-size:12.5px;color:var(--secondary-text-color,#5b7286);font-weight:600;overflow-wrap:anywhere}
-.erow input[type=text],.erow input[type=number],.erow textarea{width:100%;box-sizing:border-box;border:1px solid var(--divider-color,#cddce7);border-radius:8px;padding:7px 9px;font-size:13px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#1c2b36)}
-.erow input:focus,.erow textarea:focus{outline:2px solid var(--primary-color,#075f92);outline-offset:1px}
-.erow textarea{min-height:64px;resize:vertical;font-family:ui-monospace,Consolas,monospace}
-.boolwrap{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--secondary-text-color,#5b7286)}
+.esec{margin-bottom:14px}
+/* ---- tab bar ---- */
+.etabs{display:flex;flex-wrap:wrap;gap:0;border-bottom:1px solid var(--divider-color,#cddce7);margin:0 0 14px}
+.etabs button{flex:1 0 auto;appearance:none;background:transparent;border:none;border-bottom:2px solid transparent;padding:8px 10px 7px;color:var(--secondary-text-color,#5b7286);font-weight:600;font-size:13px;font-family:inherit;cursor:pointer}
+.etabs button:hover:not([aria-selected=true]){color:var(--primary-text-color,#1c2b36)}
+.etabs button[aria-selected=true]{border-bottom-color:var(--primary-color,#075f92);color:var(--primary-text-color,#1c2b36)}
+.etabs button:focus-visible{outline:2px solid var(--primary-color,#075f92);outline-offset:-2px;border-radius:4px}
+.epane{min-width:0}
+/* ---- field grid ---- */
+.efields{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:6px}
+.efield{display:flex;flex-direction:column;gap:5px;min-width:0}
+.efield>label{font-size:12px;color:var(--secondary-text-color,#5b7286);font-weight:600;overflow-wrap:anywhere}
+.efield input[type=text],.efield input[type=number],.efield textarea{width:100%;box-sizing:border-box;border:1px solid var(--divider-color,#cddce7);border-radius:8px;padding:8px 9px;font-size:13px;font-family:inherit;background:var(--card-background-color,#fff);color:var(--primary-text-color,#1c2b36)}
+.efield input:focus,.efield textarea:focus{outline:2px solid var(--primary-color,#075f92);outline-offset:1px}
+.efield textarea{min-height:72px;resize:vertical;font-family:ui-monospace,Consolas,monospace}
+.efield.wide{grid-column:1/-1}
+.efield ha-entity-picker,.efield ha-selector{display:block;width:100%;min-width:0;min-height:42px}
+.boolwrap{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--secondary-text-color,#5b7286);min-height:38px}
+/* ---- metric blocks (水質警戒) ---- */
+.emetric{margin-bottom:16px}
+.emetric:last-child{margin-bottom:4px}
+.emetric-name{font-size:12.5px;font-weight:800;color:var(--primary-text-color,#1c2b36);margin-bottom:7px}
+.emetric-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.ef{display:flex;flex-direction:column;gap:5px;min-width:0}
+.ef>span{font-size:11.5px;color:var(--secondary-text-color,#5b7286);font-weight:600}
+.ef input[type=number]{width:100%;box-sizing:border-box;border:1px solid var(--divider-color,#cddce7);border-radius:8px;padding:8px 9px;font-size:13px;font-family:inherit;background:var(--card-background-color,#fff);color:var(--primary-text-color,#1c2b36)}
+.ef input[type=number]:focus{outline:2px solid var(--primary-color,#075f92);outline-offset:1px}
+@container editor (max-width:470px){.emetric-fields{grid-template-columns:1fr}}
+/* ---- entry binding ---- */
 .eentries{display:flex;flex-direction:column;gap:7px}
 .eentries label{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--primary-text-color,#1c2b36)}
-.erow-static{font-size:13px;font-weight:600;color:var(--primary-text-color,#1c2b36);background:var(--secondary-background-color,#f4f7f9);border:1px solid var(--divider-color,#cddce7);border-radius:8px;padding:7px 10px;display:inline-block}
-.esave{display:flex;align-items:center;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--divider-color,#cddce7);flex-wrap:wrap}
-.esave button{border:1px solid var(--primary-color,#075f92);border-radius:9px;padding:8px 16px;background:var(--primary-color,#075f92);color:#fff;font-size:13px;font-weight:700;cursor:pointer}
+.erow-static{font-size:13px;font-weight:600;color:var(--primary-text-color,#1c2b36);background:var(--secondary-background-color,#f4f7f9);border:1px solid var(--divider-color,#cddce7);border-radius:8px;padding:8px 11px;display:inline-block}
+.ehint{font-size:11.5px;color:var(--secondary-text-color,#5b7286);margin:8px 0 0}
+/* ---- save bar ---- */
+.esave{position:sticky;bottom:0;display:flex;align-items:center;gap:12px;margin-top:14px;padding:12px 2px;border-top:1px solid var(--divider-color,#cddce7);background:var(--card-background-color,#fff);flex-wrap:wrap}
+.esave button{border:1px solid var(--primary-color,#075f92);border-radius:9px;padding:8px 16px;background:var(--primary-color,#075f92);color:#fff;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer}
 .esave button:disabled{opacity:.5;cursor:not-allowed}
 .estatus{font-size:12.5px;color:var(--secondary-text-color,#5b7286);overflow-wrap:anywhere}
 .estatus.err{color:var(--error-color,#b3261e)}
 .estatus.ok{color:var(--success-color,#2e7d32)}
-.ehint{font-size:11.5px;color:var(--secondary-text-color,#5b7286);margin:10px 0 0}
 `;
 
-  function fieldHtml(key, type, value) {
+  // Tab layout: 分門別類、分標籤顯示. Fields not listed in any tab fall into a
+  // defensive 其他 pane so backend-added fields stay reachable.
+  const EDITOR_TABS = [
+    { id: "display", label: "顯示", entry: true, fields: ["name", "subtitle"] },
+    { id: "sensors", label: "感測器", fields: ["ph_sensor", "ec_sensor", "do_sensor", "temp_sensor", "level_sensor"] },
+    { id: "level", label: "液位與補水", fields: ["scale_max", "refill_low", "refill_high", "level_alarm_low", "level_alarm_high", "refill_switch"] },
+    { id: "water", label: "水質警戒", metrics: ["ph", "ec", "do", "temp"] },
+    { id: "automation", label: "事件與服務", fields: ["event_enabled", "event_type", "recovery_event_type", "action_service", "action_data"] },
+  ];
+
+  function fieldCell(key, type, value) {
     const label = esc(EDITOR_LABELS[key] || key);
     const id = `f_${key}`;
+    const wide = type === "json" ? " wide" : "";
+    let control;
     if (type === "bool") {
-      return `<div class="erow"><label for="${id}">${label}</label>
-        <span class="boolwrap"><input type="checkbox" id="${id}" data-field="${esc(key)}"${value ? " checked" : ""}><span>啟用</span></span></div>`;
-    }
-    if (type === "json") {
+      control = `<span class="boolwrap"><input type="checkbox" id="${id}" data-field="${esc(key)}"${value ? " checked" : ""}><span>啟用</span></span>`;
+    } else if (type === "json") {
       const text = value === undefined || value === null ? "" : JSON.stringify(value, null, 1);
-      return `<div class="erow"><label for="${id}">${label}</label>
-        <textarea id="${id}" data-field="${esc(key)}" placeholder='{"message": "DO {value}"}'>${esc(text)}</textarea></div>`;
+      control = `<textarea id="${id}" data-field="${esc(key)}" placeholder='{"message": "DO {value}"}'>${esc(text)}</textarea>`;
+    } else {
+      const inputType = type === "number" ? "number" : "text";
+      const text = value === undefined || value === null ? "" : String(value);
+      const placeholder = type === "entity" ? "sensor.xxx" : type === "switch" ? "switch.xxx" : type === "service" ? "domain.service" : "";
+      control = `<input type="${inputType}" step="any" id="${id}" data-field="${esc(key)}" value="${esc(text)}" placeholder="${esc(placeholder)}">`;
     }
-    const inputType = type === "number" ? "number" : "text";
-    const text = value === undefined || value === null ? "" : String(value);
-    const placeholder = type === "entity" ? "sensor.xxx" : type === "switch" ? "switch.xxx" : type === "service" ? "domain.service" : "";
-    return `<div class="erow"><label for="${id}">${label}</label>
-      <input type="${inputType}" step="any" id="${id}" data-field="${esc(key)}" value="${esc(text)}" placeholder="${esc(placeholder)}"></div>`;
+    return `<div class="efield${wide}"><label for="${id}">${label}</label>${control}</div>`;
+  }
+
+  function metricBlock(metric, types, tank) {
+    const numCell = (suffix, label) => {
+      const key = `${metric}_${suffix}`;
+      const id = `f_${key}`;
+      const value = tank[key];
+      const text = value === undefined || value === null ? "" : esc(String(value));
+      return `<label class="ef" for="${id}"><span>${label}</span><input type="number" step="any" id="${id}" data-field="${esc(key)}" value="${text}"></label>`;
+    };
+    const enabledKey = `${metric}_enabled`;
+    const enabledId = `f_${enabledKey}`;
+    const enabled = tank[enabledKey] ? " checked" : "";
+    return `<div class="emetric"><div class="emetric-name">${esc(MNAME[metric] || metric)}</div>
+      <div class="emetric-fields">${numCell("low", "過低警戒")}${numCell("high", "過高警戒")}
+      <span class="ef"><span>啟用警戒</span><span class="boolwrap"><input type="checkbox" id="${enabledId}" data-field="${esc(enabledKey)}"${enabled}></span></span></div></div>`;
   }
 
   class NutrientTankCardEditor extends HTMLElement {
@@ -1034,6 +1074,7 @@ button{font:inherit;cursor:pointer}
       this._meta = null;
       this._error = null;
       this._saving = false;
+      this._tab = "display";
       this._shell.addEventListener("click", (event) => this._onClick(event));
       this._shell.addEventListener("change", (event) => this._onChange(event));
     }
@@ -1084,19 +1125,19 @@ button{font:inherit;cursor:pointer}
     _entrySection() {
       const entries = this._entries || [];
       if (!entries.length) {
-        return `<section class="esec"><h4>綁定養液桶</h4>
-          <div class="erow-static">尚未建立條目——請至「設定 → 裝置與服務」新增 UNiNUS Nutrient Tank。</div></section>`;
+        return `<section class="esec"><div class="erow-static">尚未建立條目——請至「設定 → 裝置與服務」新增 UNiNUS Nutrient Tank。</div></section>`;
       }
       if (entries.length === 1) {
         const entry = entries[0];
-        return `<section class="esec"><h4>綁定養液桶</h4>
-          <div class="erow-static">${esc(entry.name)}${entry.loaded ? "" : "（未載入）"}</div></section>`;
+        return `<section class="esec"><div class="erow-static">${esc(entry.name)}${entry.loaded ? "" : "（未載入）"}</div></section>`;
       }
       const rows = entries.map((entry) => `
         <label><input type="radio" name="tank-entry" data-entry="${esc(entry.entry_id)}"${entry.entry_id === this._entryId ? " checked" : ""}>${esc(entry.name)}${entry.loaded ? "" : "（未載入）"}</label>`).join("");
-      return `<section class="esec"><h4>綁定養液桶</h4>
-        <div class="eentries">${rows}</div>
-        <p class="ehint">選擇後寫入卡片 YAML（entry:），由對話框提交。</p></section>`;
+      return `<section class="esec"><div data-entry-picker><div class="eentries">${rows}</div></div></section>`;
+    }
+
+    _gridHtml(keys, types, tank) {
+      return `<div class="efields">${keys.map((key) => fieldCell(key, types[key] || "text", tank[key])).join("")}</div>`;
     }
 
     _render() {
@@ -1108,6 +1149,7 @@ button{font:inherit;cursor:pointer}
       if (!this._entryId) {
         shell.innerHTML = this._entrySection()
           + `<p class="ehint">請選擇要綁定的養液桶，或到「設定 → 裝置與服務」新增條目。</p>`;
+        this._enhanceControls();
         return;
       }
       if (!this._tank || !this._meta) {
@@ -1117,42 +1159,111 @@ button{font:inherit;cursor:pointer}
       const fields = this._meta.fields || [];
       const types = this._meta.field_types || {};
       const tank = this._tank;
-      const rendered = new Set();
-      const sections = [this._entrySection()];
-      for (const [groupName, keys] of Object.entries(EDITOR_GROUPS)) {
-        const present = keys.filter((key) => fields.includes(key));
-        if (!present.length) continue;
-        present.forEach((key) => rendered.add(key));
-        sections.push(`<section class="esec"><h4>${esc(groupName)}</h4>`
-          + present.map((key) => fieldHtml(key, types[key] || "text", tank[key])).join("")
-          + `</section>`);
+      const assigned = new Set();
+      const tabs = [];
+      const panes = [];
+      for (const tab of EDITOR_TABS) {
+        let inner = "";
+        if (tab.entry) inner += this._entrySection();
+        if (tab.metrics) {
+          const metricKeys = tab.metrics
+            .flatMap((m) => [`${m}_low`, `${m}_high`, `${m}_enabled`])
+            .filter((k) => fields.includes(k));
+          if (metricKeys.length) {
+            metricKeys.forEach((k) => assigned.add(k));
+            const shown = tab.metrics.filter((m) =>
+              [`${m}_low`, `${m}_high`, `${m}_enabled`].some((k) => fields.includes(k)));
+            inner += shown.map((m) => metricBlock(m, types, tank)).join("");
+          }
+        }
+        if (tab.fields) {
+          const keys = tab.fields.filter((k) => fields.includes(k));
+          if (keys.length) {
+            keys.forEach((k) => assigned.add(k));
+            inner += this._gridHtml(keys, types, tank);
+          }
+        }
+        if (!inner) continue;
+        tabs.push(tab);
+        panes.push({ id: tab.id, inner });
       }
-      const rest = fields.filter((key) => !rendered.has(key));
+      const rest = fields.filter((k) => !assigned.has(k));
       if (rest.length) {
-        sections.push(`<section class="esec"><h4>其他</h4>`
-          + rest.map((key) => fieldHtml(key, types[key] || "text", tank[key])).join("")
-          + `</section>`);
+        rest.forEach((k) => assigned.add(k));
+        tabs.push({ id: "other", label: "其他" });
+        panes.push({ id: "other", inner: this._gridHtml(rest, types, tank) });
       }
-      sections.push(`<div class="esave">
-          <span class="estatus" data-slot="estatus" role="status"></span>
-          <button type="button" data-act="esave">儲存設定</button>
-        </div>
-        <p class="ehint">與後台「設定」流程共用同一欄位結構；清空欄位＝清除該項。儲存時由後端驗證（CAS）。</p>`);
-      // Fixed markup + esc()-d labels/values only (see the file-header XSS note).
-      shell.innerHTML = sections.join("");
-      this._enhanceSwitches();
+      if (!tabs.some((t) => t.id === this._tab)) this._tab = tabs[0] ? tabs[0].id : "display";
+      const tabbar = `<div class="etabs" role="tablist">${tabs.map((t) =>
+        `<button type="button" role="tab" id="etab-${t.id}" aria-controls="epane-${t.id}" aria-selected="${t.id === this._tab}" tabindex="${t.id === this._tab ? 0 : -1}" data-tab="${t.id}">${esc(t.label)}</button>`).join("")}</div>`;
+      const panesHtml = panes.map((pane) =>
+        `<section class="epane" id="epane-${pane.id}" data-pane="${pane.id}" role="tabpanel"${pane.id === this._tab ? "" : " hidden"}>${pane.inner}</section>`).join("");
+      shell.innerHTML = tabbar + panesHtml
+        + `<div class="esave">
+            <span class="estatus" data-slot="estatus" role="status"></span>
+            <button type="button" data-act="esave">儲存設定</button>
+          </div>
+          <p class="ehint">與後台「設定」流程共用同一欄位結構；清空欄位＝清除該項。儲存時由後端驗證（CAS）。</p>`;
+      this._enhanceControls();
+      this._syncTabs();
     }
 
-    /** Native HA switch when running inside the Lovelace editor. */
-    _enhanceSwitches() {
-      if (!customElements.get("ha-switch")) return;
-      for (const box of this._shell.querySelectorAll('input[type="checkbox"][data-field]')) {
-        const sw = document.createElement("ha-switch");
-        sw.checked = box.checked;
-        const label = box.id ? this._shell.querySelector(`label[for="${box.id}"]`) : null;
-        if (label && "accessibleLabel" in sw) sw.accessibleLabel = label.textContent;
-        sw.dataset.field = box.dataset.field;
-        box.replaceWith(sw);
+    _syncTabs() {
+      for (const btn of this._shell.querySelectorAll("[data-tab]")) {
+        const on = btn.dataset.tab === this._tab;
+        btn.setAttribute("aria-selected", String(on));
+        btn.tabIndex = on ? 0 : -1;
+      }
+      for (const pane of this._shell.querySelectorAll("[data-pane]")) {
+        pane.hidden = pane.dataset.pane !== this._tab;
+      }
+    }
+
+    /** Upgrade controls to native HA components inside the Lovelace editor.
+     *  Patterns proven in uninus-irrigation-control / -greenhouse-fan cards. */
+    _enhanceControls() {
+      // Entity/switch text inputs -> ha-entity-picker with domain filter.
+      if (customElements.get("ha-entity-picker")) {
+        for (const input of this._shell.querySelectorAll("input[data-field]")) {
+          const key = input.dataset.field;
+          const type = this._meta ? this._meta.field_types[key] : null;
+          if (type !== "entity" && type !== "switch") continue;
+          const picker = document.createElement("ha-entity-picker");
+          picker.hass = this._hass;
+          picker.selector = { entity: { domain: type === "switch" ? ["switch"] : ["sensor"], multiple: false } };
+          picker.value = input.value || undefined;
+          picker.dataset.field = key;
+          input.replaceWith(picker);
+        }
+      }
+      // Checkboxes -> ha-switch.
+      if (customElements.get("ha-switch")) {
+        for (const box of this._shell.querySelectorAll('input[type="checkbox"][data-field]')) {
+          const sw = document.createElement("ha-switch");
+          sw.checked = box.checked;
+          const label = box.id ? this._shell.querySelector(`label[for="${box.id}"]`) : null;
+          if (label && "accessibleLabel" in sw) sw.accessibleLabel = label.textContent;
+          sw.dataset.field = box.dataset.field;
+          box.replaceWith(sw);
+        }
+      }
+      // Entry picker (multiple entries) -> ha-selector dropdown.
+      const holder = this._shell.querySelector("[data-entry-picker]");
+      if (holder && customElements.get("ha-selector") && (this._entries || []).length > 1) {
+        const sel = document.createElement("ha-selector");
+        sel.hass = this._hass;
+        sel.label = "養液桶";
+        sel.placeholder = "請選擇養液桶";
+        sel.required = false;
+        sel.selector = {
+          select: {
+            options: this._entries.map((e) => ({ value: e.entry_id, label: `${e.name}${e.loaded ? "" : "（未載入）"}` })),
+            mode: "dropdown",
+          },
+        };
+        sel.value = this._entryId || undefined;
+        sel.addEventListener("value-changed", (event) => this._pickEntry(event.detail?.value));
+        holder.replaceWith(sel);
       }
     }
 
@@ -1164,6 +1275,7 @@ button{font:inherit;cursor:pointer}
     }
 
     _pickEntry(entryId) {
+      if (!entryId) return;
       const config = { ...(this._config || {}), entry: entryId };
       this._config = config;
       this.dispatchEvent(new CustomEvent("config-changed", {
@@ -1174,6 +1286,12 @@ button{font:inherit;cursor:pointer}
     }
 
     _onClick(event) {
+      const tabBtn = event.target.closest("[data-tab]");
+      if (tabBtn) {
+        this._tab = tabBtn.dataset.tab;
+        this._syncTabs();
+        return;
+      }
       const target = event.target.closest("[data-act]");
       if (!target || target.dataset.act !== "esave") return;
       this._save();
