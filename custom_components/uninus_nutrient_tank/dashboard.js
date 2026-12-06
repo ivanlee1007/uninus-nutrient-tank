@@ -198,6 +198,9 @@ button{font:inherit;cursor:pointer}
   .tank-hero .th-body{flex:1}
   .mwrap{grid-area:metrics}
   .t3{grid-area:footer}
+  .layout.solo{grid-template-columns:minmax(0,1fr);grid-template-areas:"hero""footer"}
+  .layout.nofe{grid-template-areas:"hero metrics"}
+  .layout.solo.nofe{grid-template-areas:"hero"}
 }
 
 /* ===== cards ===== */
@@ -726,7 +729,9 @@ button{font:inherit;cursor:pointer}
       const levelAlarm = ev.levelLow || ev.levelHigh;
       const refilling = refillOn && !ev.levelLow;
 
-      const metricPanels = METRICS.map((key) => {
+      // Unbound metrics are hidden entirely (required items stay: header + level hero).
+      const boundMetrics = METRICS.filter((key) => Boolean(tank[`${key}_sensor`]));
+      const metricPanels = boundMetrics.map((key) => {
         const bound = Boolean(tank[`${key}_sensor`]);
         const state = this._metricState(key, ev);
         const value = ev.values[key];
@@ -770,6 +775,34 @@ button{font:inherit;cursor:pointer}
         ? "—"
         : `${alarmLow == null ? "" : `&lt;${fmt(alarmLow, 2)}`}${alarmLow != null && alarmHigh != null ? " / " : ""}${alarmHigh == null ? "" : `&gt;${fmt(alarmHigh, 2)}`}`;
 
+      // Hide unset/unconfigured items; the header and the level hero are required.
+      const factItems = [];
+      if (scale != null) factItems.push(`<span>量程 <b>${fmt(0, 2)} – ${esc(fmt(scale, 2))} m</b></span>`);
+      if (hasBand) factItems.push(`<span>補水帶 <b>${esc(fmt(bandLow, 2))} – ${esc(fmt(bandHigh, 2))} m</b></span>`);
+      if (alarmLow != null || alarmHigh != null) factItems.push(`<span>告警 <b>${alarmFacts}</b></span>`);
+      const factsHtml = factItems.length ? `<div class="th-facts">${factItems.join("")}</div>` : "";
+      const showRel = Boolean(tank.level_sensor) && hasBand;
+      const mwrapHtml = boundMetrics.length
+        ? `<div class="mwrap"><div class="mgrid">${metricPanels}</div></div>`
+        : "";
+      const layoutCls = ["layout"];
+      if (!boundMetrics.length) layoutCls.push("solo");
+      if (!refillEntity) layoutCls.push("nofe");
+      const footerHtml = refillEntity
+        ? `<footer class="t3">
+            <div class="sw-row">
+              <span class="sw-ic" aria-hidden="true">${SW_SVG}</span>
+              <span class="sw-name">補水開關</span>
+              <span class="sw-mode">手動模式 · ${esc(refillEntity)}</span>
+              <button class="mode-switch" type="button" role="switch" data-act="refill"
+                aria-checked="${refillOn}" aria-label="補水開關">
+                <span class="sw-state" data-slot="sw-state">${refillOn ? "運轉中" : "關閉"}</span>
+                <span class="switch-track" aria-hidden="true"></span>
+              </button>
+            </div>
+          </footer>`
+        : "";
+
       // All dynamic interpolations below pass through esc() or fmt(); the rest
       // is fixed markup of this module (see the XSS note in the file header).
       root.innerHTML = `
@@ -783,7 +816,7 @@ button{font:inherit;cursor:pointer}
           <div class="anom-area" role="status" aria-live="polite">${this._anomaliesHtml(ev, refillOn)}</div>
           <button class="gear" type="button" aria-label="編輯設定" title="編輯設定" data-act="gear">${GEAR_SVG}</button>
         </header>
-        <div class="layout">
+        <div class="${layoutCls.join(" ")}">
           <div class="panel tank-hero ${levelAlarm ? "alarm" : ""} ${refilling ? "refilling" : ""}">
             <div class="th-head">
               <span class="th-ic" aria-hidden="true">${DROP_SVG}</span>
@@ -809,28 +842,13 @@ button{font:inherit;cursor:pointer}
               </div>
               <div class="th-read">
                 <div class="th-valrow"><span class="value" data-val="level">${level === null ? "—" : fmt(level, DP.level)}</span><small> m</small></div>
-                <span class="relation" data-slot="relation" data-tone="${rel.tone}">${esc(rel.text)}</span>
-                <div class="th-facts">
-                  <span>量程 <b>${scale != null ? `${fmt(0, 2)} – ${esc(fmt(scale, 2))} m` : "未設定"}</b></span>
-                  <span>補水帶 <b>${hasBand ? `${esc(fmt(bandLow, 2))} – ${esc(fmt(bandHigh, 2))} m` : "未設定"}</b></span>
-                  <span>告警 <b>${alarmFacts}</b></span>
-                </div>
+                ${showRel ? `<span class="relation" data-slot="relation" data-tone="${rel.tone}">${esc(rel.text)}</span>` : ""}
+                ${factsHtml}
               </div>
             </div>
           </div>
-          <div class="mwrap"><div class="mgrid">${metricPanels}</div></div>
-          <footer class="t3">
-            <div class="sw-row">
-              <span class="sw-ic" aria-hidden="true">${SW_SVG}</span>
-              <span class="sw-name">補水開關</span>
-              <span class="sw-mode">${refillEntity ? `手動模式 · ${esc(refillEntity)}` : "未綁定開關"}</span>
-              <button class="mode-switch" type="button" role="switch" data-act="refill"
-                aria-checked="${refillOn}" aria-label="補水開關"${refillEntity ? "" : " disabled"}>
-                <span class="sw-state" data-slot="sw-state">${refillEntity ? (refillOn ? "運轉中" : "關閉") : "—"}</span>
-                <span class="switch-track" aria-hidden="true"></span>
-              </button>
-            </div>
-          </footer>
+          ${mwrapHtml}
+          ${footerHtml}
         </div>
       </div>`;
       this._displayed = {};
