@@ -380,11 +380,11 @@ button{font:inherit;cursor:pointer}
   height:calc(max(var(--tick), var(--badge)) - min(var(--tick), var(--badge)) + 1px);}
 .marker-connector::after{right:50%; height:1px; bottom:var(--badge);}
 .marker-label{position:absolute; left:50%; z-index:7; transform:translate(-50%,50%);
-  font:700 9px/13px system-ui,sans-serif; font-variant-numeric:tabular-nums; color:white; padding:0 3px;
-  border-radius:3px; white-space:nowrap; max-width:100%; box-sizing:border-box;
+  font:700 8px/11px system-ui,sans-serif; font-variant-numeric:tabular-nums; color:white; padding:0 2px;
+  border-radius:2px; white-space:nowrap; max-width:100%; box-sizing:border-box;
   bottom:var(--badge); background:var(--ink);}
-.marker-label[data-value-length="6"]{font-size:9px;}
-.marker-label[data-value-length="7"]{font-size:8px;}
+.marker-label[data-value-length="6"]{font-size:8px;}
+.marker-label[data-value-length="7"]{font-size:7px;}
 .vessel.alert{border-color:var(--high-border); animation:vessel-throb 1.35s ease-in-out infinite;}
 @keyframes vessel-throb{0%,100%{box-shadow:0 0 0 0 rgba(255,48,56,0);}50%{box-shadow:0 0 0 1px rgba(255,48,56,.55),0 0 14px rgba(255,48,56,.35);}}
 .vessel-wrap{position:relative;width:116px;height:156px;flex:none;margin:8px 2px 2px 0}
