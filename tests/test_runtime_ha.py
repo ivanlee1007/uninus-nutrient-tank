@@ -32,7 +32,7 @@ from homeassistant.core import HomeAssistant  # noqa: E402
 from homeassistant.helpers import entity_registry as er  # noqa: E402
 
 import custom_components.uninus_nutrient_tank as pkg  # noqa: E402
-from custom_components.uninus_nutrient_tank.const import DOMAIN  # noqa: E402
+from custom_components.uninus_nutrient_tank.const import DOMAIN, EVENT_UPDATED  # noqa: E402
 
 TANK_DATA = {
     "name": "測試桶",
@@ -63,6 +63,29 @@ def _alarm_entity(hass, entry, key):
         if row.domain == "binary_sensor" and row.unique_id == f"{entry.entry_id}_{key}":
             return row.entity_id
     return None
+
+
+async def test_entry_update_fires_config_updated_event(
+    hass: HomeAssistant, enable_custom_integrations, quiet_component
+):
+    """Any stored-config change announces itself on the bus (EVENT_UPDATED)
+    so open cards/editors refresh their cached settings immediately."""
+    entry = MockConfigEntry(domain=DOMAIN, data=dict(TANK_DATA), unique_id="rt-event")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.LOADED
+
+    fired = []
+    cancel = hass.bus.async_listen(EVENT_UPDATED, fired.append)
+    try:
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, "subtitle": "更新後的副標"}
+        )
+        await hass.async_block_till_done()
+        assert len(fired) == 1
+        assert fired[0].data == {"entry_id": entry.entry_id}
+    finally:
+        cancel()
 
 
 async def test_entry_setup_accepts_real_entry_data(

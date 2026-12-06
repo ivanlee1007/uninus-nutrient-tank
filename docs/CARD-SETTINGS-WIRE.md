@@ -78,3 +78,28 @@
 `json`（`action_data`）、`text`（名稱/副標/事件類型）。
 完整欄位與驗證規則以 `custom_components/uninus_nutrient_tank/schema.py`
 的 `FIELDS` 為唯一來源。
+
+## 設定變更廣播事件（`uninus_nutrient_tank_updated`）
+
+每當儲存的設定變更（卡片編輯器 WS 儲存、原生 Options 流程、重新命名），
+runtime 在 HA 事件匯流排發送一個事件（單一 choke point：條目更新
+監聽器）：
+
+```jsonc
+{"event_type": "uninus_nutrient_tank_updated", "data": {"entry_id": "<entry_id>"}}
+```
+
+卡片以 `hass.connection.subscribeEvents` 訂閱，收到後立即重抓該條目設定
+（繞過 60 秒 TTL 快取）——對話框右側預覽因此儲存後即時更新。編輯器自身
+儲存後會重新讀回確認，不訂閱此事件。
+
+## 原生表單元件（編輯器）
+
+編輯器元素在 Lovelace 編輯器對話框內升級為 HA 原生元件（非 HA 環境退回
+純文字輸入欄位）：`entity`/`switch` → `ha-entity-picker`（網域過濾）；
+多條目 → `ha-selector` 下拉；`bool` → `ha-switch`；`service`＋`json` →
+`ha-service-control`（服務選擇＋各服務原生參數欄位，值為
+`{action, target, data}`）。儲存映射：`action` → `action_service`、
+`data`＋`target` 合併 → `action_data`——引擎的
+`async_call(domain, service, data)` 對 service_data 內的 target 鍵
+（entity_id/area_id/…）效果相同。

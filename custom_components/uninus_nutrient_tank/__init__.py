@@ -30,7 +30,7 @@ from homeassistant.helpers.event import Event
 from . import alarm, engine
 from .api import register as register_api
 from .config_flow import NutrientTankConfigFlow, NutrientTankOptionsFlow  # noqa: F401 (registration)
-from .const import DOMAIN
+from .const import DOMAIN, EVENT_UPDATED
 from .engine import ALARM_KEYS
 from .schema import METRICS, SchemaError, validate, with_defaults
 
@@ -282,6 +282,8 @@ class TankRuntime:
         (``UpdateListenerType`` on both 2025.12 and 2026.12)."""
         self.tank_name = str(entry.data.get("name") or entry.title or "Tank")
         self.evaluate()
+        # Announce the change so open cards/editors refresh cached settings.
+        hass.bus.async_fire(EVENT_UPDATED, {"entry_id": entry.entry_id})
 
     def async_start(self) -> None:
         if self._unsub_state is not None:

@@ -29,6 +29,9 @@
   const LEVEL_UNITS = { m: 1.0, cm: 0.01, mm: 0.001 };
   const NUM_RE = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
   const CONFIG_TTL_MS = 60000;
+  // Bus event fired by the integration whenever stored tank settings change
+  // (WS save / options flow / rename); cards refresh their cache on it.
+  const CONFIG_UPDATED_EVENT = `${DOMAIN}_updated`;
 
   // ------------------------------------------------------------------ helpers
   const fmt = (v, dp) => Number(v).toFixed(dp);
@@ -442,6 +445,7 @@ button{font:inherit;cursor:pointer}
       this._dirTimers = {};
       this._cfgFetchedAt = 0;
       this._configPromise = null;
+      this._unsubConfigEvents = null;
       this._sig = null;
       this._bound = false;
     }
@@ -483,7 +487,11 @@ button{font:inherit;cursor:pointer}
     }
 
     set hass(value) {
-      this._hass = value;
+      if (value !== this._hass) {
+        this._teardownConfigEvents();
+        this._hass = value;
+        this._setUpConfigEvents();
+      }
       this._onHass();
     }
 
@@ -505,6 +513,33 @@ button{font:inherit;cursor:pointer}
     disconnectedCallback() {
       for (const timer of Object.values(this._dirTimers)) clearTimeout(timer);
       this._dirTimers = {};
+    }
+
+    /** Refresh cached backend settings when any save path announces a change
+     *  (EVENT_UPDATED on the bus) — the dialog preview then updates at once. */
+    _setUpConfigEvents() {
+      const conn = this._hass && this._hass.connection;
+      if (!conn || typeof conn.subscribeEvents !== "function" || this._unsubConfigEvents) return;
+      conn.subscribeEvents((event) => {
+        const data = (event && event.data) || {};
+        if (!data.entry_id || data.entry_id === this._entryId) {
+          this._cfgFetchedAt = 0;
+          this._loadConfig(true);
+        }
+      }, CONFIG_UPDATED_EVENT).then((unsub) => {
+        if (this._unsubConfigEvents === null && this._hass && this._hass.connection === conn) {
+          this._unsubConfigEvents = unsub;
+        } else if (typeof unsub === "function") {
+          try { unsub(); } catch (err) { /* superseded subscription */ }
+        }
+      }).catch(() => { /* TTL refresh still applies */ });
+    }
+
+    _teardownConfigEvents() {
+      if (this._unsubConfigEvents) {
+        try { this._unsubConfigEvents(); } catch (err) { /* ignore */ }
+        this._unsubConfigEvents = null;
+      }
     }
 
     // ---- backend transport -------------------------------------------------
@@ -985,6 +1020,8 @@ button{font:inherit;cursor:pointer}
 .efield input:focus,.efield textarea:focus{outline:2px solid var(--primary-color,#075f92);outline-offset:1px}
 .efield textarea{min-height:72px;resize:vertical;font-family:ui-monospace,Consolas,monospace}
 .efield.wide{grid-column:1/-1}
+.eservice{grid-column:1/-1;min-width:0}
+.eservice ha-service-control{display:block}
 .efield ha-entity-picker,.efield ha-selector{display:block;width:100%;min-width:0;min-height:42px}
 .boolwrap{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--secondary-text-color,#5b7286);min-height:38px}
 /* ---- metric blocks (水質警戒) ---- */
@@ -1075,6 +1112,8 @@ button{font:inherit;cursor:pointer}
       this._error = null;
       this._saving = false;
       this._tab = "display";
+      this._serviceControl = null;
+      this._serviceValue = null;
       this._shell.addEventListener("click", (event) => this._onClick(event));
       this._shell.addEventListener("change", (event) => this._onChange(event));
     }
@@ -1099,7 +1138,7 @@ button{font:inherit;cursor:pointer}
       // re-syncs hass on every state change, and a full re-render here would
       // close an open entity-picker dropdown and drop focus (the
       // uninus-greenhouse-fan card guards the same way).
-      for (const control of this._shell.querySelectorAll("ha-entity-picker,ha-selector")) {
+      for (const control of this._shell.querySelectorAll("ha-entity-picker,ha-selector,ha-service-control")) {
         control.hass = value;
       }
     }
@@ -1157,6 +1196,8 @@ button{font:inherit;cursor:pointer}
 
     _render() {
       const shell = this._shell;
+      this._serviceControl = null;
+      this._serviceValue = null;
       if (this._error && !this._tank) {
         shell.innerHTML = `<div class="notice err">${esc(this._error)}</div>`;
         return;
@@ -1249,6 +1290,36 @@ button{font:inherit;cursor:pointer}
           picker.value = input.value || undefined;
           picker.dataset.field = key;
           input.replaceWith(picker);
+        }
+      }
+      // action_service + action_data -> native ha-service-control: service
+      // picker plus per-service data fields (value shape {action,target,data}).
+      if (customElements.get("ha-service-control") && this._meta
+          && this._meta.field_types.action_service === "service"
+          && !this._serviceControl) {
+        const svcInput = this._shell.querySelector('[data-field="action_service"]');
+        const dataInput = this._shell.querySelector('[data-field="action_data"]');
+        if (svcInput && dataInput) {
+          const holder = document.createElement("div");
+          holder.className = "eservice";
+          const ctrl = document.createElement("ha-service-control");
+          ctrl.hass = this._hass;
+          ctrl.value = {
+            action: this._tank.action_service || undefined,
+            data: this._tank.action_data || undefined,
+          };
+          ctrl.addEventListener("value-changed", (event) => {
+            this._serviceValue = event.detail ? event.detail.value : null;
+          });
+          holder.appendChild(ctrl);
+          const svcCell = svcInput.closest(".efield");
+          const dataCell = dataInput.closest(".efield");
+          if (svcCell && dataCell) {
+            svcCell.replaceWith(holder);
+            dataCell.remove();
+            this._serviceControl = ctrl;
+            this._serviceValue = null;
+          }
         }
       }
       // Checkboxes -> ha-switch.
@@ -1354,6 +1425,24 @@ button{font:inherit;cursor:pointer}
             || (type === "json" && value !== null && current !== undefined
               && JSON.stringify(value) === JSON.stringify(current));
           if (!same) changes[key] = value;
+        }
+        if (this._serviceControl && this._serviceControl.isConnected) {
+          const v = this._serviceValue !== null && this._serviceValue !== undefined
+            ? this._serviceValue
+            : (this._serviceControl.value || {});
+          const action = v.action || null;
+          const target = v.target || null;
+          const data = v.data || null;
+          // Target keys (entity_id/area_id/...) ride inside service_data for
+          // the engine's async_call(domain, service, data) — same effect.
+          const merged = (data || target) ? { ...(data || {}), ...(target || {}) } : null;
+          const curAction = this._tank ? this._tank.action_service : undefined;
+          const curData = this._tank ? this._tank.action_data : undefined;
+          if (action !== (curAction || null)) changes.action_service = action;
+          const sameData = (merged === null && (curData === undefined || curData === null))
+            || (merged !== null && curData !== undefined && curData !== null
+              && JSON.stringify(merged) === JSON.stringify(curData));
+          if (!sameData) changes.action_data = merged;
         }
         await this._send(`${DOMAIN}/config_save`, {
           entry_id: this._entryId,
