@@ -183,10 +183,6 @@ button{font:inherit;cursor:pointer}
 .pill.run{background:var(--cyan-bg);color:#0097d8}
 .shell.dark .pill.run{color:#7fd4f5}
 .anom-area{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center;max-width:100%}
-.gear{border:1px solid var(--line);background:var(--card);color:var(--muted-line);border-radius:9px;
-  width:30px;height:30px;display:grid;place-items:center;flex:none}
-.gear:hover{border-color:var(--accent);color:var(--accent)}
-.gear svg{width:15px;height:15px}
 
 /* ===== layout: narrow = stacked; wide = hero left (width-capped) + metrics right ===== */
 .layout{display:flex;flex-direction:column;gap:9px}
@@ -399,27 +395,6 @@ button{font:inherit;cursor:pointer}
   padding:9px 12px;text-align:left;font-weight:600}
 .picker button:hover{border-color:var(--accent)}
 .pickhint{font-size:11px;color:var(--muted);margin-top:6px}
-.modal{position:fixed;inset:0;z-index:99;display:grid;place-items:center;background:rgba(10,18,26,.5);padding:16px}
-.modal-panel{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;
-  width:min(680px,100%);max-height:86vh;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,.4)}
-.modal-head{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line)}
-.modal-head h3{font-size:15px;font-weight:800}
-.modal-head .sub{font-size:11px;color:var(--muted);margin-top:2px}
-.modal-body{overflow:auto;padding:12px 16px;display:flex;flex-direction:column;gap:10px}
-.frow{display:grid;grid-template-columns:minmax(140px,220px) minmax(0,1fr);gap:10px;align-items:center}
-.frow label{font-size:12px;color:var(--muted-line);font-weight:600;overflow-wrap:anywhere}
-.frow input[type=text],.frow input[type=number],.frow textarea{
-  width:100%;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);
-  padding:7px 9px;font:inherit;font-size:12.5px}
-.frow input:focus,.frow textarea:focus{outline:2px solid var(--accent);outline-offset:1px}
-.frow textarea{min-height:64px;resize:vertical;font-family:ui-monospace,Consolas,monospace}
-.frow .boolwrap{display:flex;align-items:center;gap:6px;font-size:12.5px}
-.fgroup{font-size:11px;font-weight:800;letter-spacing:.06em;color:var(--muted);margin-top:4px}
-.modal-err{background:var(--high-bg);color:var(--high);border-radius:8px;padding:8px 10px;font-size:12px;overflow-wrap:anywhere}
-.modal-foot{display:flex;gap:8px;justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--line)}
-.modal-foot button{border:1px solid var(--line);border-radius:9px;padding:7px 14px;background:var(--card);color:var(--ink);font-size:12.5px;font-weight:700}
-.modal-foot .primary{background:var(--accent);border-color:var(--accent);color:#fff}
-.modal-foot button:disabled{opacity:.5;cursor:not-allowed}
 
 @media (prefers-reduced-motion:reduce){
   .water,.ripple,.water::before,.water::after,.water.running::after,.water.running .sr,.bub,.vortex,.sr,.stream,.stream::after,.rim,.sheen,.vessel.alert,.tank-hero.refilling .th-ic{animation:none;transition:none}
@@ -437,8 +412,6 @@ button{font:inherit;cursor:pointer}
     temp: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13.5V5a2 2 0 1 1 4 0v8.5a4.5 4.5 0 1 1-4 0z"/><path d="M12 9v6" stroke-linecap="round"/></svg>`,
   };
   const SW_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="14" r="5"/><path d="M10 9V5h6v4M15 14h5a2 2 0 0 1 2 2v3" stroke-linecap="round"/><path d="M3 19h6" stroke-linecap="round"/></svg>`;
-  const GEAR_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>`;
-
   const EDITOR_LABELS = {
     name: "養液桶名稱", subtitle: "副標題",
     ph_sensor: "pH 感測器", ec_sensor: "EC 感測器", do_sensor: "DO 感測器",
@@ -473,8 +446,6 @@ button{font:inherit;cursor:pointer}
       this._error = null;
       this._entries = null;
       this._entryId = null;
-      this._editorOpen = false;
-      this._saving = false;
       this._displayed = {};
       this._dirTimers = {};
       this._cfgFetchedAt = 0;
@@ -484,7 +455,7 @@ button{font:inherit;cursor:pointer}
     }
 
     static getConfigElement() {
-      return null; // the in-card gear editor is the canonical UI
+      return document.createElement(EDITOR_TAG);
     }
 
     static getStubConfig() {
@@ -814,7 +785,6 @@ button{font:inherit;cursor:pointer}
             <div class="sub">${esc(this._subtitle())}</div>
           </div>
           <div class="anom-area" role="status" aria-live="polite">${this._anomaliesHtml(ev, refillOn)}</div>
-          <button class="gear" type="button" aria-label="編輯設定" title="編輯設定" data-act="gear">${GEAR_SVG}</button>
         </header>
         <div class="${layoutCls.join(" ")}">
           <div class="panel tank-hero ${levelAlarm ? "alarm" : ""} ${refilling ? "refilling" : ""}">
@@ -856,7 +826,7 @@ button{font:inherit;cursor:pointer}
 
     _onHass() {
       if (!this._hass || !this._root) return;
-      if (Date.now() - this._cfgFetchedAt > CONFIG_TTL_MS && !this._configPromise && !this._editorOpen) {
+      if (Date.now() - this._cfgFetchedAt > CONFIG_TTL_MS && !this._configPromise) {
         this._loadConfig(false);
       }
       const sig = this._signature();
@@ -974,13 +944,9 @@ button{font:inherit;cursor:pointer}
     // ---- events ----------------------------------------------------------------
     _onClick(e) {
       const target = e.target.closest("[data-act]");
-      if (!target) {
-        if (e.target.classList && e.target.classList.contains("modal") && this._editorOpen) this._closeEditor();
-        return;
-      }
+      if (!target) return;
       const act = target.dataset.act;
-      if (act === "gear") this._openEditor();
-      else if (act === "pick") {
+      if (act === "pick") {
         this._entryId = target.dataset.entry;
         this._cfg = null;
         this._sig = null;
@@ -991,104 +957,241 @@ button{font:inherit;cursor:pointer}
         const state = this._hass.states[entity];
         const on = Boolean(state && state.state === "on");
         this._hass.callService("switch", on ? "turn_off" : "turn_on", { entity_id: entity });
-      } else if (act === "editor-close") this._closeEditor();
-      else if (act === "editor-save") this._saveEditor();
-    }
-
-    // ---- editor ------------------------------------------------------------------
-    async _openEditor() {
-      await this._loadConfig(true);
-      this._editorOpen = true;
-      this._renderEditor();
-    }
-
-    _closeEditor() {
-      this._editorOpen = false;
-      this._closeEditorDom();
-    }
-
-    _fieldHtml(key, type, value) {
-      const label = esc(EDITOR_LABELS[key] || key);
-      const id = `f_${key}`;
-      if (type === "bool") {
-        return `<div class="frow"><label for="${id}">${label}</label>
-          <span class="boolwrap"><input type="checkbox" id="${id}" data-field="${esc(key)}"${value ? " checked" : ""}>啟用</span></div>`;
       }
-      if (type === "json") {
-        const text = value === undefined || value === null ? "" : JSON.stringify(value, null, 1);
-        return `<div class="frow"><label for="${id}">${label}</label>
-          <textarea id="${id}" data-field="${esc(key)}" placeholder='{"message": "DO {value}"}'>${esc(text)}</textarea></div>`;
-      }
-      const inputType = type === "number" ? "number" : "text";
-      const text = value === undefined || value === null ? "" : String(value);
-      const placeholder = type === "entity" ? "sensor.xxx" : type === "switch" ? "switch.xxx" : type === "service" ? "domain.service" : "";
-      return `<div class="frow"><label for="${id}">${label}</label>
-        <input type="${inputType}" step="any" id="${id}" data-field="${esc(key)}" value="${esc(text)}" placeholder="${esc(placeholder)}"></div>`;
     }
 
-    _renderEditor() {
-      if (!this._meta || !this._root) return;
-      this._closeEditorDom();
+  }
+
+  // ------------------------------------------------------------------- editor
+  // Native HA settings UI: rendered inside Lovelace's card editor dialog (the
+  // pencil icon in dashboard edit mode) via getConfigElement() — the standard
+  // HA pattern, same as uninus-water-control. Per development requirement 3,
+  // the editor uses the BACKEND's field structure and settings logic: the
+  // fields/field_types come from the integration's single schema table and
+  // saves go through the same WS API + CAS validation the options flow uses.
+  // Entry binding is a YAML-level field committed through config-changed.
+  const EDITOR_TAG = `${TAG}-editor`;
+
+  const EDITOR_CSS = `
+:host{display:block}
+.settings{color:var(--primary-text-color,#1c2b36);font-size:14px;line-height:1.5;padding:2px}
+.notice{padding:18px 6px;color:var(--secondary-text-color,#5b7286);font-size:13px}
+.notice.err{color:var(--error-color,#b3261e)}
+.esec{margin-bottom:16px}
+.esec h4{font-size:12px;font-weight:800;letter-spacing:.04em;color:var(--secondary-text-color,#5b7286);margin:0 0 8px}
+.erow{display:grid;grid-template-columns:minmax(130px,215px) minmax(0,1fr);gap:10px;align-items:center;margin-bottom:8px}
+.erow>label{font-size:12.5px;color:var(--secondary-text-color,#5b7286);font-weight:600;overflow-wrap:anywhere}
+.erow input[type=text],.erow input[type=number],.erow textarea{width:100%;box-sizing:border-box;border:1px solid var(--divider-color,#cddce7);border-radius:8px;padding:7px 9px;font-size:13px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#1c2b36)}
+.erow input:focus,.erow textarea:focus{outline:2px solid var(--primary-color,#075f92);outline-offset:1px}
+.erow textarea{min-height:64px;resize:vertical;font-family:ui-monospace,Consolas,monospace}
+.boolwrap{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--secondary-text-color,#5b7286)}
+.eentries{display:flex;flex-direction:column;gap:7px}
+.eentries label{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--primary-text-color,#1c2b36)}
+.erow-static{font-size:13px;font-weight:600;color:var(--primary-text-color,#1c2b36);background:var(--secondary-background-color,#f4f7f9);border:1px solid var(--divider-color,#cddce7);border-radius:8px;padding:7px 10px;display:inline-block}
+.esave{display:flex;align-items:center;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--divider-color,#cddce7);flex-wrap:wrap}
+.esave button{border:1px solid var(--primary-color,#075f92);border-radius:9px;padding:8px 16px;background:var(--primary-color,#075f92);color:#fff;font-size:13px;font-weight:700;cursor:pointer}
+.esave button:disabled{opacity:.5;cursor:not-allowed}
+.estatus{font-size:12.5px;color:var(--secondary-text-color,#5b7286);overflow-wrap:anywhere}
+.estatus.err{color:var(--error-color,#b3261e)}
+.estatus.ok{color:var(--success-color,#2e7d32)}
+.ehint{font-size:11.5px;color:var(--secondary-text-color,#5b7286);margin:10px 0 0}
+`;
+
+  function fieldHtml(key, type, value) {
+    const label = esc(EDITOR_LABELS[key] || key);
+    const id = `f_${key}`;
+    if (type === "bool") {
+      return `<div class="erow"><label for="${id}">${label}</label>
+        <span class="boolwrap"><input type="checkbox" id="${id}" data-field="${esc(key)}"${value ? " checked" : ""}><span>啟用</span></span></div>`;
+    }
+    if (type === "json") {
+      const text = value === undefined || value === null ? "" : JSON.stringify(value, null, 1);
+      return `<div class="erow"><label for="${id}">${label}</label>
+        <textarea id="${id}" data-field="${esc(key)}" placeholder='{"message": "DO {value}"}'>${esc(text)}</textarea></div>`;
+    }
+    const inputType = type === "number" ? "number" : "text";
+    const text = value === undefined || value === null ? "" : String(value);
+    const placeholder = type === "entity" ? "sensor.xxx" : type === "switch" ? "switch.xxx" : type === "service" ? "domain.service" : "";
+    return `<div class="erow"><label for="${id}">${label}</label>
+      <input type="${inputType}" step="any" id="${id}" data-field="${esc(key)}" value="${esc(text)}" placeholder="${esc(placeholder)}"></div>`;
+  }
+
+  class NutrientTankCardEditor extends HTMLElement {
+    constructor() {
+      super();
+      const root = this.attachShadow({ mode: "open" });
+      const css = document.createElement("style");
+      css.textContent = EDITOR_CSS;
+      this._shell = document.createElement("div");
+      this._shell.className = "settings";
+      this._shell.innerHTML = `<div class="notice">載入養液桶設定中…</div>`;
+      root.append(css, this._shell);
+      this._hass = null;
+      this._config = null;
+      this._entries = null;
+      this._entryId = null;
+      this._tank = null;
+      this._meta = null;
+      this._error = null;
+      this._saving = false;
+      this._shell.addEventListener("click", (event) => this._onClick(event));
+      this._shell.addEventListener("change", (event) => this._onChange(event));
+    }
+
+    setConfig(config) {
+      this._config = config || {};
+      this._load();
+    }
+
+    set hass(value) {
+      this._hass = value;
+      if (this._config) this._load();
+    }
+
+    _send(type, extra) {
+      return this._hass.connection.sendMessagePromise({ type, version: 1, ...extra });
+    }
+
+    async _load() {
+      if (!this._hass || !this._hass.connection) return;
+      try {
+        if (this._entries === null) {
+          const res = await this._send(`${DOMAIN}/entries_get`);
+          this._entries = res.entries || [];
+        }
+        const entryId = (this._config && this._config.entry)
+          || (this._entries.length === 1 ? this._entries[0].entry_id : null);
+        if (!entryId) {
+          this._entryId = null;
+          this._tank = null;
+          this._meta = null;
+          this._error = null;
+          this._render();
+          return;
+        }
+        this._entryId = entryId;
+        const res = await this._send(`${DOMAIN}/config_get`, { entry_id: entryId });
+        this._tank = res.tank;
+        this._meta = { revision: res.revision, fields: res.fields || [], field_types: res.field_types || {} };
+        this._error = null;
+        this._render();
+      } catch (err) {
+        this._error = mapError(err);
+        this._render();
+      }
+    }
+
+    _entrySection() {
+      const entries = this._entries || [];
+      if (!entries.length) {
+        return `<section class="esec"><h4>綁定養液桶</h4>
+          <div class="erow-static">尚未建立條目——請至「設定 → 裝置與服務」新增 UNiNUS Nutrient Tank。</div></section>`;
+      }
+      if (entries.length === 1) {
+        const entry = entries[0];
+        return `<section class="esec"><h4>綁定養液桶</h4>
+          <div class="erow-static">${esc(entry.name)}${entry.loaded ? "" : "（未載入）"}</div></section>`;
+      }
+      const rows = entries.map((entry) => `
+        <label><input type="radio" name="tank-entry" data-entry="${esc(entry.entry_id)}"${entry.entry_id === this._entryId ? " checked" : ""}>${esc(entry.name)}${entry.loaded ? "" : "（未載入）"}</label>`).join("");
+      return `<section class="esec"><h4>綁定養液桶</h4>
+        <div class="eentries">${rows}</div>
+        <p class="ehint">選擇後寫入卡片 YAML（entry:），由對話框提交。</p></section>`;
+    }
+
+    _render() {
+      const shell = this._shell;
+      if (this._error && !this._tank) {
+        shell.innerHTML = `<div class="notice err">${esc(this._error)}</div>`;
+        return;
+      }
+      if (!this._entryId) {
+        shell.innerHTML = this._entrySection()
+          + `<p class="ehint">請選擇要綁定的養液桶，或到「設定 → 裝置與服務」新增條目。</p>`;
+        return;
+      }
+      if (!this._tank || !this._meta) {
+        shell.innerHTML = `<div class="notice">載入養液桶設定中…</div>`;
+        return;
+      }
       const fields = this._meta.fields || [];
       const types = this._meta.field_types || {};
-      const tank = this._cfg || {};
+      const tank = this._tank;
       const rendered = new Set();
-      const sections = [];
+      const sections = [this._entrySection()];
       for (const [groupName, keys] of Object.entries(EDITOR_GROUPS)) {
-        const present = keys.filter((k) => fields.includes(k));
+        const present = keys.filter((key) => fields.includes(key));
         if (!present.length) continue;
-        present.forEach((k) => rendered.add(k));
-        sections.push(`<div class="fgroup">${esc(groupName)}</div>`
-          + present.map((key) => this._fieldHtml(key, types[key] || "text", tank[key])).join(""));
+        present.forEach((key) => rendered.add(key));
+        sections.push(`<section class="esec"><h4>${esc(groupName)}</h4>`
+          + present.map((key) => fieldHtml(key, types[key] || "text", tank[key])).join("")
+          + `</section>`);
       }
-      const rest = fields.filter((k) => !rendered.has(k));
+      const rest = fields.filter((key) => !rendered.has(key));
       if (rest.length) {
-        sections.push(`<div class="fgroup">其他</div>`
-          + rest.map((key) => this._fieldHtml(key, types[key] || "text", tank[key])).join(""));
+        sections.push(`<section class="esec"><h4>其他</h4>`
+          + rest.map((key) => fieldHtml(key, types[key] || "text", tank[key])).join("")
+          + `</section>`);
       }
-      const modal = document.createElement("div");
-      modal.className = "modal";
-      modal.setAttribute("role", "dialog");
-      modal.setAttribute("aria-modal", "true");
+      sections.push(`<div class="esave">
+          <span class="estatus" data-slot="estatus" role="status"></span>
+          <button type="button" data-act="esave">儲存設定</button>
+        </div>
+        <p class="ehint">與後台「設定」流程共用同一欄位結構；清空欄位＝清除該項。儲存時由後端驗證（CAS）。</p>`);
       // Fixed markup + esc()-d labels/values only (see the file-header XSS note).
-      modal.innerHTML = `
-        <div class="modal-panel">
-          <div class="modal-head">
-            <div><h3>編輯設定 — ${esc(this._title())}</h3>
-            <div class="sub">與後台「設定」流程共用同一欄位結構；清空欄位＝清除該項。儲存時由後端驗證（CAS）。</div></div>
-          </div>
-          <div class="modal-body">
-            <div class="modal-err" data-slot="editor-err" hidden></div>
-            ${sections.join("")}
-          </div>
-          <div class="modal-foot">
-            <button type="button" data-act="editor-close">取消</button>
-            <button type="button" class="primary" data-act="editor-save">儲存</button>
-          </div>
-        </div>`;
-      this._root.appendChild(modal);
+      shell.innerHTML = sections.join("");
+      this._enhanceSwitches();
     }
 
-    _closeEditorDom() {
-      const modal = this._root.querySelector(".modal");
-      if (modal) modal.remove();
+    /** Native HA switch when running inside the Lovelace editor. */
+    _enhanceSwitches() {
+      if (!customElements.get("ha-switch")) return;
+      for (const box of this._shell.querySelectorAll('input[type="checkbox"][data-field]')) {
+        const sw = document.createElement("ha-switch");
+        sw.checked = box.checked;
+        const label = box.id ? this._shell.querySelector(`label[for="${box.id}"]`) : null;
+        if (label && "accessibleLabel" in sw) sw.accessibleLabel = label.textContent;
+        sw.dataset.field = box.dataset.field;
+        box.replaceWith(sw);
+      }
     }
 
-    async _saveEditor() {
-      if (!this._meta || this._saving) return;
-      const modal = this._root.querySelector(".modal");
-      if (!modal) return;
-      const errBox = modal.querySelector('[data-slot="editor-err"]');
-      const saveBtn = modal.querySelector('[data-act="editor-save"]');
+    _onChange(event) {
+      const target = event.target;
+      const radio = target && target.closest ? target.closest("input[type=radio][data-entry]") : null;
+      if (!radio) return;
+      this._pickEntry(radio.dataset.entry);
+    }
+
+    _pickEntry(entryId) {
+      const config = { ...(this._config || {}), entry: entryId };
+      this._config = config;
+      this.dispatchEvent(new CustomEvent("config-changed", {
+        detail: { config: structuredClone(config) }, bubbles: true, composed: true,
+      }));
+      this._entryId = entryId;
+      this._load();
+    }
+
+    _onClick(event) {
+      const target = event.target.closest("[data-act]");
+      if (!target || target.dataset.act !== "esave") return;
+      this._save();
+    }
+
+    async _save() {
+      if (this._saving || !this._meta || !this._entryId) return;
+      const btn = this._shell.querySelector('[data-act="esave"]');
       this._saving = true;
-      if (errBox) errBox.hidden = true;
-      if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "儲存中…"; }
+      const status = this._shell.querySelector('[data-slot="estatus"]');
+      if (status) { status.textContent = "儲存中…"; status.className = "estatus"; }
+      if (btn) btn.disabled = true;
       try {
         const changes = {};
-        for (const input of modal.querySelectorAll("[data-field]")) {
+        for (const input of this._shell.querySelectorAll("[data-field]")) {
           const key = input.dataset.field;
           const type = this._meta.field_types[key] || "text";
-          const current = this._cfg ? this._cfg[key] : undefined;
+          const current = this._tank ? this._tank[key] : undefined;
           let value = null;
           if (type === "bool") {
             value = Boolean(input.checked);
@@ -1103,7 +1206,7 @@ button{font:inherit;cursor:pointer}
             const text = String(input.value ?? "").trim();
             if (text !== "") {
               let parsed;
-              try { parsed = JSON.parse(text); } catch { throw new Error(`${EDITOR_LABELS[key] || key} 必須是合法 JSON 物件`); }
+              try { parsed = JSON.parse(text); } catch { throw new Error(`${EDITOR_LABELS[key] || key} 必須是合法 JSON`); }
               if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
                 throw new Error(`${EDITOR_LABELS[key] || key} 必須是 JSON 物件`);
               }
@@ -1119,32 +1222,31 @@ button{font:inherit;cursor:pointer}
               && JSON.stringify(value) === JSON.stringify(current));
           if (!same) changes[key] = value;
         }
-        const res = await this._send(`${DOMAIN}/config_save`, {
+        await this._send(`${DOMAIN}/config_save`, {
           entry_id: this._entryId,
           if_revision: this._meta.revision,
           changes,
         });
-        this._cfg = res.tank;
-        this._meta = { ...this._meta, revision: res.revision };
-        this._cfgFetchedAt = Date.now();
-        this._editorOpen = false;
-        this._sig = null;
-        this._closeEditorDom();
-        this._onHass();
+        await this._load(); // read back the new revision (CAS confirm)
+        const done = this._shell.querySelector('[data-slot="estatus"]');
+        if (done) {
+          done.textContent = Object.keys(changes).length ? "已儲存並重新讀回。" : "沒有變更。";
+          done.className = "estatus ok";
+        }
       } catch (err) {
         const text = mapError(err);
-        if (errBox) { errBox.textContent = text; errBox.hidden = false; }
-        if (text.includes("重新載入")) {
-          await this._loadConfig(true);
-          this._editorOpen = true;
-          this._renderEditor();
-        }
+        const status = this._shell.querySelector('[data-slot="estatus"]');
+        if (status) { status.textContent = text; status.className = "estatus err"; }
+        if (text.includes("重新載入")) await this._load();
       } finally {
         this._saving = false;
-        if (saveBtn && saveBtn.isConnected) { saveBtn.disabled = false; saveBtn.textContent = "儲存"; }
+        const again = this._shell.querySelector('[data-act="esave"]');
+        if (again) again.disabled = false;
       }
     }
   }
+
+  if (!customElements.get(EDITOR_TAG)) customElements.define(EDITOR_TAG, NutrientTankCardEditor);
 
   if (!customElements.get(TAG)) customElements.define(TAG, NutrientTankCard);
 

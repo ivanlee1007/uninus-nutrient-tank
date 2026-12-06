@@ -34,6 +34,10 @@
 
 `tank` 已套用 runtime 預設值（`with_defaults`）；`field_types` 由
 `schema.FIELD_TYPES` 下發——卡片編輯器據此生成輸入，**不自帶第二份欄位定義**。
+編輯器元素（`nutrient-tank-card-editor`）由 HA 原生卡片編輯器對話框承載
+（`getConfigElement()`，與 uninus-water-control 相同模式）：對話框注入
+`hass`/`setConfig`，後端設定經本契約存取，條目綁定（YAML `entry:`）則經
+`config-changed` 提交。
 
 ## `uninus_nutrient_tank/config_save`
 
