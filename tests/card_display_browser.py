@@ -40,6 +40,9 @@ with sync_playwright() as pw:
     expect(selector).to_be_focused()
     assert page.evaluate('changes') == [{'type':'custom:nutrient-tank-card','entry':'tank','test_property':'keep','display_mode':'compact_tide'}]
     assert page.evaluate('wire') == [], 'display setting must not call WS or operate the switch'
+    page.locator('#fixture').evaluate('(e)=>e.style.width="520px"')
+    for css, size in (('.th-name','15px'),('.mp-name','16px'),('[data-val=ec]','25px'),('[data-val=temp]','27px'),('.mp-unit','13px')):
+        expect(card.locator(css).first).to_have_css('font-size',size)
     vessels=card.locator('.vessel'); current=vessels.element_handle()
     page.evaluate("setScene('rising')")
     expect(card.locator('[data-m=ec]')).to_have_attribute('data-dir','up')
@@ -89,6 +92,11 @@ with sync_playwright() as pw:
     selector.select_option('standard')
     expect(card.locator('.shell')).not_to_have_attribute('data-display-mode','compact_echo')
     assert abs(card.bounding_box()['height']-ref.bounding_box()['height'])<1
+    preview = os.getenv('COMPACT_PREVIEW')
+    if preview:
+        page.evaluate('''()=>{document.querySelector('#fixture').style.width='520px';card.setConfig({...cardConfig,display_mode:'compact_tide'});setScene('normal')}''')
+        expect(card.locator('[data-val=ec]')).to_have_text('1.48')
+        card.screenshot(path=preview)
     assert not errors and not requests,(errors,requests)
     print(f'PASS: editor persistence, native refill handler, live animation, missing data, {len(measurements)} height comparisons; maximum {max(measurements):.2%}.')
     chromium.close()

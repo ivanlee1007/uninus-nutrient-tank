@@ -545,6 +545,21 @@ button{font:inherit;cursor:pointer}
   .shell:is([data-count='2'],[data-count='3']) .mp-valrow{grid-area:2/1/3/4}
   .shell:is([data-count='2'],[data-count='3']) .rbar{grid-area:3/1/4/4}
 }
+/* Compact typography: emphasize temperature/level, keep labels comfortably readable. */
+.th-name{font-size:15px}
+.th-valrow .value{font-size:30px}
+.th-valrow small,.mp-unit{font-size:13px}
+.mp-name{font-size:16px}
+.mp-val{font-size:25px}
+.mpanel[data-m='temp'] .mp-val{font-size:27px}
+.mpanel{row-gap:1px;padding-block:3px}
+@container hostcard (max-width:349px){
+  .mp-name{font-size:15px}
+  .mp-val{font-size:22px}
+  .mpanel[data-m='temp'] .mp-val{font-size:24px}
+  .mp-unit{font-size:12px}
+  .shell[data-count='4'] .mpanel{grid-template-columns:18px 33px minmax(94px,1fr) minmax(14px,.48fr) auto;column-gap:3px}
+}
 @media(prefers-reduced-motion:reduce){.mpanel.alarm .rbar-mark,.wake,.mpanel:after{animation:none!important; transition:none!important}}
 `;
 
