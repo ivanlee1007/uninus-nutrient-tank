@@ -70,7 +70,7 @@ with sync_playwright() as pw:
                 assert dim[0][0]==dim[1][0]==width,(mode,scene,dim)
                 assert 0<dim[0][1]<=dim[1][1]/2,(mode,scene,dim)
                 measurements.append(dim[0][1]/dim[1][1])
-    for keys in (['ec'],['ph','ec'],['ph','ec','do']):
+    for keys in (['ec'],['ph','ec'],['ph','ec','temp']):
         page.evaluate('keys=>setBound(keys)',keys)
         for mode in ('compact','compact_tide','compact_echo'):
             probe=page.evaluate_handle('mode=>createCard({...cardConfig,display_mode:mode})',mode)
@@ -89,6 +89,22 @@ with sync_playwright() as pw:
                 measurements.append(h/baseline)
                 sparse_ref.evaluate('e=>e.remove()')
             probe.evaluate('e=>e.remove()')
+    page.evaluate("setBound(['ph','ec','temp']); setScene('normal')")
+    page.locator('#fixture').evaluate('(e)=>e.style.width="450px"')
+    spacing=page.evaluate_handle('()=>createCard({...cardConfig,display_mode:"compact_tide"})')
+    spaced_card=page.locator('nutrient-tank-card').last
+    expect(spaced_card.locator('.mpanel')).to_have_count(3)
+    expect(spaced_card.locator('.mpanel').first).to_have_css('row-gap','5px',timeout=1500)
+    spaced_height = spaced_card.bounding_box()['height']
+    if spacing_preview := os.getenv('SPACING_PREVIEW'):
+        spaced_card.screenshot(path=spacing_preview)
+    for w, gap in ((399,'1px'),(400,'5px'),(600,'5px'),(601,'1px')):
+        page.locator('#fixture').evaluate('(e,w)=>e.style.width=w+"px"',w)
+        expect(spaced_card.locator('.mpanel').first).to_have_css('row-gap',gap)
+    unchanged_height = spaced_card.bounding_box()['height']
+    assert 20 <= spaced_height - unchanged_height <= 32, (spaced_height, unchanged_height)
+    print(f'Spacing fixture: {unchanged_height:.1f} → {spaced_height:.1f} CSS px')
+    spacing.evaluate('e=>e.remove()')
     selector.select_option('standard')
     expect(card.locator('.shell')).not_to_have_attribute('data-display-mode','compact_echo')
     assert abs(card.bounding_box()['height']-ref.bounding_box()['height'])<1

@@ -560,6 +560,13 @@ button{font:inherit;cursor:pointer}
   .mp-unit{font-size:12px}
   .shell[data-count='4'] .mpanel{grid-template-columns:18px 33px minmax(94px,1fr) minmax(14px,.48fr) auto;column-gap:3px}
 }
+/* Give the two-row, three-reading dashboard layout more breathing room. */
+@container hostcard (min-width:400px) and (max-width:600px){
+  .shell[data-count='3'] .layout{row-gap:8px}
+  .shell[data-count='3'] .tank-hero{row-gap:4px;padding-block:5px}
+  .shell[data-count='3'] .mgrid{row-gap:7px}
+  .shell[data-count='3'] .mpanel{row-gap:5px;padding-block:5px}
+}
 @media(prefers-reduced-motion:reduce){.mpanel.alarm .rbar-mark,.wake,.mpanel:after{animation:none!important; transition:none!important}}
 `;
 
