@@ -1,0 +1,94 @@
+"""Run with Playwright + Chromium: python tests/card_display_browser.py."""
+from pathlib import Path
+import os
+from playwright.sync_api import sync_playwright, expect
+
+SOURCE = Path(__file__).resolve().parents[1] / 'custom_components/uninus_nutrient_tank/dashboard.js'
+with sync_playwright() as pw:
+    chromium = pw.chromium.launch(executable_path=os.getenv('CHROMIUM_EXECUTABLE'))
+    page = chromium.new_page(viewport={'width': 1120, 'height': 950})
+    errors, requests = [], []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    def deny(route):
+        requests.append(route.request.url)
+        route.abort()
+    page.route('**/*', deny)
+    page.set_content('<div id="fixture" style="width:360px"></div>')
+    page.add_script_tag(path=SOURCE)
+    page.evaluate('''() => {
+      const tank={name:'養液桶（1-1）',subtitle:'A 區 · 萵苣循環養液',level_sensor:'sensor.level',refill_switch:'switch.refill',scale_max:1.2,refill_low:.30,refill_high:.85,level_alarm_low:.20,level_alarm_high:1.05};
+      window.scenes={normal:[.64,6.02,1.48,7.72,22.1,'off'],rising:[.49,6.16,1.83,6.24,22.7,'off'],refill:[.39,6.20,1.96,5.22,23,'on'],alarm:[.15,6.24,2.24,4.45,23.4,'off'],missing:[null,6.17,null,5.53,23.2,'off']};
+      ['ph','ec','do','temp'].forEach((k,i)=>{const [low,high]=[[5.5,6.5],[1.2,2],[5,9],[18,25]][i];Object.assign(tank,{[k+'_sensor']:'sensor.'+k,[k+'_low']:low,[k+'_high']:high,[k+'_enabled']:true});});
+      window.wire=[]; window.changes=[];
+      window.setBound = keys => { for(const k of ['ph','ec','do','temp']) tank[k+'_sensor']=keys.includes(k)?'sensor.'+k:null; };
+      const makeHass=() => ({themes:{darkMode:false},states:{},connection:{async sendMessagePromise(msg){wire.push(msg);if(msg.type.endsWith('/entries_get'))return{entries:[{entry_id:'tank',name:tank.name,loaded:true}]};if(msg.type.endsWith('/config_get'))return{tank:{...tank},revision:'1',fields:['name'],field_types:{name:'text'}};throw Error('Unexpected WS call');}},callService(...args){wire.push(args);}});
+      window.hass=makeHass(); window.cardConfig={type:'custom:nutrient-tank-card',entry:'tank',test_property:'keep'};
+      window.createCard=(cfg)=>{ const card=document.createElement('nutrient-tank-card');document.querySelector('#fixture').append(card);card.setConfig(cfg);card.hass=hass;return card;};
+      window.card=createCard(cardConfig);window.ref=createCard(cardConfig);window.setScene=(key)=>{const row=scenes[key];hass.states=Object.fromEntries(['level','ph','ec','do','temp'].map((k,i)=>['sensor.'+k,{state:row[i]===null?'unavailable':String(row[i]),attributes:{unit_of_measurement:['m','','mS/cm','mg/L','°C'][i]}}]));hass.states['switch.refill']={state:row[5]};[card,ref].forEach(c=>c.hass=hass);};setScene('normal');
+      window.editor=card.constructor.getConfigElement();document.body.append(editor);editor.setConfig(cardConfig);editor.hass=hass;
+      document.addEventListener('config-changed', e=>{changes.push(e.detail.config);cardConfig=e.detail.config;card.setConfig(cardConfig);editor.setConfig(cardConfig)});
+    }''')
+    card, ref = page.locator('nutrient-tank-card').all()
+    expect(card.locator('[data-val=level]')).to_have_text('0.64')
+    selector = page.get_by_label('顯示模式', exact=True)
+    expect(selector).to_be_visible(timeout=1500)
+    expect(selector).to_have_value('standard')
+    page.evaluate('wire.length=0')
+    selector.focus()
+    selector.select_option('compact_tide')
+    expect(card.locator('.shell')).to_have_attribute('data-display-mode','compact_tide')
+    expect(selector).to_be_focused()
+    assert page.evaluate('changes') == [{'type':'custom:nutrient-tank-card','entry':'tank','test_property':'keep','display_mode':'compact_tide'}]
+    assert page.evaluate('wire') == [], 'display setting must not call WS or operate the switch'
+    vessels=card.locator('.vessel'); current=vessels.element_handle()
+    page.evaluate("setScene('rising')")
+    expect(card.locator('[data-m=ec]')).to_have_attribute('data-dir','up')
+    expect(card.locator('[data-val=ec]')).to_have_text('1.83')
+    assert current.evaluate('e=>e.isConnected')
+    page.evaluate("setScene('refill')")
+    expect(card.locator('.vessel.running .stream')).to_have_css('opacity','0.95')
+    sw=card.get_by_role('switch',name='補水開關');expect(sw).to_have_attribute('aria-checked','true');sw.click()
+    assert page.evaluate('wire') == [['switch','turn_off',{'entity_id':'switch.refill'}]]
+    measurements=[]
+    for mode in ('compact','compact_tide','compact_echo'):
+        selector.select_option(mode)
+        expect(card.locator('.shell')).to_have_attribute('data-display-mode',mode)
+        for width in (280,320,349,350,360,520,749,750,760,960):
+            page.locator('#fixture').evaluate('(e,w)=>e.style.width=w+"px"',width)
+            for scene in ('normal','alarm','missing'):
+                page.evaluate('s=>setScene(s)',scene)
+                if scene=='alarm':
+                    expect(card.locator('[data-m=ec] .mp-state')).to_have_text('過高')
+                    expect(card.locator('[data-m=do] .mp-state')).to_have_text('過低')
+                if scene=='missing':
+                    expect(card.locator('[data-m=ec] .rbar-mark')).to_be_hidden()
+                    expect(card.locator('.anom-area')).to_contain_text('無讀值')
+                dim=page.evaluate('''()=>[...document.querySelectorAll('nutrient-tank-card')].map(c=>{const r=c.getBoundingClientRect();return [r.width,r.height]})''')
+                assert dim[0][0]==dim[1][0]==width,(mode,scene,dim)
+                assert 0<dim[0][1]<=dim[1][1]/2,(mode,scene,dim)
+                measurements.append(dim[0][1]/dim[1][1])
+    for keys in (['ec'],['ph','ec'],['ph','ec','do']):
+        page.evaluate('keys=>setBound(keys)',keys)
+        for mode in ('compact','compact_tide','compact_echo'):
+            probe=page.evaluate_handle('mode=>createCard({...cardConfig,display_mode:mode})',mode)
+            page.evaluate("setScene('alarm')")
+            tile = page.locator('nutrient-tank-card').last
+            expect(tile.locator('.mpanel')).to_have_count(len(keys))
+            for w in (280,320,350,360,749,750):
+                page.locator('#fixture').evaluate('(e,w)=>e.style.width=w+"px"',w)
+                problems=tile.evaluate('''c=>[...c.shadowRoot.querySelectorAll('.mpanel')].flatMap(e=>{const rr=s=>e.querySelector(s).getBoundingClientRect(), r=rr('.mp-valrow'), b=rr('.mp-state'), u=rr('.mp-unit');return (r.width&&r.height&&u.width&&u.right>b.left+1&&u.top<b.bottom-1&&u.bottom>b.top+1&&u.left<b.right-1)?[e.dataset.m]:[]})''')
+                assert not problems,(keys,mode,w,problems)
+                sparse_ref=page.evaluate_handle('()=>createCard({...cardConfig,display_mode:"standard"})')
+                expect(page.locator('nutrient-tank-card').last.locator('.mpanel')).to_have_count(len(keys))
+                h=probe.evaluate('e=>e.getBoundingClientRect().height')
+                baseline=sparse_ref.evaluate('e=>e.getBoundingClientRect().height')
+                assert 0<h<=baseline/2,(keys,mode,w,h,baseline)
+                measurements.append(h/baseline)
+                sparse_ref.evaluate('e=>e.remove()')
+            probe.evaluate('e=>e.remove()')
+    selector.select_option('standard')
+    expect(card.locator('.shell')).not_to_have_attribute('data-display-mode','compact_echo')
+    assert abs(card.bounding_box()['height']-ref.bounding_box()['height'])<1
+    assert not errors and not requests,(errors,requests)
+    print(f'PASS: editor persistence, native refill handler, live animation, missing data, {len(measurements)} height comparisons; maximum {max(measurements):.2%}.')
+    chromium.close()

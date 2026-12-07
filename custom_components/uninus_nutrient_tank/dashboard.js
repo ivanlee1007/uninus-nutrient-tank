@@ -406,6 +406,148 @@ button{font:inherit;cursor:pointer}
 }
 `;
 
+  // Display preferences belong to the Lovelace card, not the tank entry.
+  const DISPLAY_MODES = Object.freeze({
+    standard: "標準（原版）",
+    compact: "緊密・原卡動態",
+    compact_tide: "緊密・淡色水位",
+    compact_echo: "緊密・前值留影",
+  });
+  const displayMode = (value) => typeof value === "string" && Object.hasOwn(DISPLAY_MODES, value) ? value : "standard";
+
+  // Scoped by mounting this stylesheet only for compact display modes.
+  const COMPACT_CARD_CSS = `
+:host{display:block; container:hostcard/inline-size}
+.shell{padding:6px 8px 8px; display:flex; flex-direction:column; gap:5px; line-height:1.22; box-shadow:0 2px 7px rgba(28,46,69,.10); border-radius:15px}
+.shell.dark{box-shadow:0 2px 7px #0003}
+.shell[data-count='4']{min-height:181px}
+.head{display:flex; flex-wrap:nowrap; gap:6px; margin:0; min-height:42px}
+.head h2{font-size:16px; overflow-wrap:anywhere}
+.head .sub{font-size:10.5px; color:var(--muted-line)}
+.dropicon{width:29px; height:29px}
+.identity{min-width:0; flex:1}
+.head .t3{background:none; border:none; padding:0; flex:none}
+.sw-name,.sw-mode,.sw-ic,.sw-state{display:none}
+.mode-switch{min-height:44px; min-width:45px; justify-content:center}
+.switchbox{display:flex; align-items:center; gap:4px; font-size:11px; color:var(--muted-line); font-weight:650}
+.anom-area{margin:0; flex:none}
+.pill{padding:2px 6px; font-size:10.5px}
+.layout,.layout.solo,.layout.nofe,.layout.solo.nofe{flex:1; min-width:0; display:grid; grid-template-columns:minmax(190px,.75fr) minmax(0,1.75fr); grid-template-areas:'hero metrics'; gap:6px}
+.layout.solo,.layout.solo.nofe{grid-template-columns:1fr; grid-template-areas:'hero'}
+.tank-hero{grid-area:hero; display:grid; grid-template-columns:70px minmax(0,1fr); align-content:center; gap:2px 9px; padding:6px 8px; border-radius:11px}
+.th-body{display:contents}
+.th-head{grid-column:2; grid-row:1; margin:0; gap:4px; flex-wrap:wrap}
+.th-ic{display:none}
+.th-head .pill{margin:0}
+.th-name{font-size:11px}
+.vessel-wrap{grid-area:1/1/3/2; width:70px; height:84px; margin:4px 0 1px; align-self:center}
+.vessel-wrap .vessel{width:100%; height:100%; transform:none}
+.th-read{grid-area:2/2/3/3}
+.th-valrow{gap:3px}
+.th-valrow .value{font-size:clamp(23px,4cqi,32px)}
+.th-valrow small{font-size:12px}
+.relation{font-size:11px; margin-top:3px}
+.th-facts{margin-top:4px; font-size:10.5px; line-height:1.15}
+.th-facts span:not(.refill-band){display:none}
+.mwrap{grid-area:metrics; display:flex; min-width:0}
+.mgrid{width:100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:1fr; gap:5px}
+.mpanel{display:grid; grid-template-columns:auto minmax(0,1fr) auto; grid-template-rows:min-content min-content; gap:5px 5px; align-content:center; padding:5px 8px; border-radius:10px; overflow:visible; isolation:isolate; background-clip:padding-box}
+.mpanel:before{height:2px; left:8px; right:8px; border-radius:2px}
+.mp-top{display:contents}
+.mp-ic{grid-area:1/1; width:20px; height:20px; border-radius:6px}
+.mp-ic svg{width:13px; height:13px}
+.mp-name{grid-area:1/2; font-size:12px; align-self:center}
+.mp-state{grid-area:1/3; align-self:center}
+.mp-valrow{grid-area:2/1/3/4; gap:3px; flex-wrap:nowrap; align-items:baseline}
+.mp-val{font-size:22px}
+.mp-unit{font-size:10.5px; color:var(--muted-line)}
+.m-arrow{margin-left:1px; font-size:13px}
+.rbar{position:absolute; right:9px; bottom:9px; width:30%; margin:0}
+.rbar-track{height:5px}
+.rbar-mark{width:9px; height:9px; border-width:1.5px}
+.rbar-ends{display:none}
+.mpanel[data-state=low]{background:linear-gradient(180deg,color-mix(in srgb,var(--low) 16%,var(--card)),var(--card) 85%); border-color:color-mix(in srgb,var(--low) 45%,var(--line))}
+.mpanel[data-state=low] .mp-val{color:var(--low)}
+.mpanel[data-state=low] .rbar-mark,.mpanel[data-state=low] .rbar-band{background:var(--low)}
+.mpanel[data-state=missing] .rbar-mark{display:none}
+.mpanel[data-state=missing]{border-style:dashed}
+.tank-hero[data-missing] .water{visibility:hidden}
+.tank-hero[data-missing] .vclip{background:repeating-linear-gradient(135deg,transparent 0 5px,#8294a55c 5px 7px)}
+.mpanel.alarm .rbar-mark{animation:polite-halo 2.4s ease-in-out infinite}
+@keyframes polite-halo{50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--high) 20%,transparent)}
+}
+.mpanel[data-state=low] .rbar-mark{animation-name:low-halo}
+@keyframes low-halo{50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--low) 22%,transparent)}
+}
+.shell[data-display-mode="compact_tide"] .mpanel::after{content:''; position:absolute; pointer-events:none; z-index:-1; inset:auto 0 0; height:var(--tide,0%); max-height:95%; border-radius:0 0 9px 9px; background:linear-gradient(0deg,color-mix(in srgb,var(--acc) 20%,transparent),color-mix(in srgb,var(--acc) 8%,transparent)); border-top:1px solid color-mix(in srgb,var(--acc) 34%,transparent); transition:height .7s cubic-bezier(.2,.7,.25,1)}
+.shell[data-display-mode="compact_tide"] .mpanel[data-state=missing]::after{display:none}
+.shell[data-display-mode="compact_tide"] .mpanel[data-state=high]::after{--acc:var(--high)}
+.shell[data-display-mode="compact_tide"] .mpanel[data-state=low]::after{--acc:var(--low)}
+.wake{display:none}
+.shell[data-display-mode="compact_echo"] .wake{display:block; position:absolute; top:50%; width:8px; height:8px; border:1.5px solid var(--acc); border-radius:50%; background:var(--card); opacity:.62; transform:translate(-50%,-50%); transition:left .95s ease}
+.shell[data-display-mode="compact_echo"] .mpanel[data-state=missing] .wake{display:none}
+.shell[data-display-mode="compact_echo"] .rbar-mark{z-index:1}
+.shell[data-display-mode="compact_echo"] .mpanel:not(.alarm)[data-dir] .mp-ic{box-shadow:0 0 0 3px var(--acc-bg)}
+@container hostcard (max-width:749px){.shell[data-count='4']{min-height:287px}
+.layout,.layout.nofe{grid-template-columns:1fr; grid-template-areas:'hero' 'metrics'; grid-template-rows:auto 1fr}
+.layout.solo,.layout.solo.nofe{grid-template-areas:'hero'; grid-template-rows:auto}
+.tank-hero{grid-template-columns:64px minmax(0,1fr); column-gap:12px}
+.vessel-wrap{width:60px; height:69px}
+.th-head{align-self:end}
+.th-valrow .value{font-size:28px}
+.mpanel{gap:3px 5px; padding:6px 8px}
+.rbar{position:relative; grid-area:3/1/4/4; width:auto; right:auto; bottom:auto; margin:2px 3px 0}
+.mp-val{font-size:22px}
+.mp-valrow{grid-row:2}
+.mpanel:only-child{grid-column:1/-1}
+.mgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.shell:not([data-count='4']) .vessel-wrap{width:55px; height:61px}
+.shell:not([data-count='4']) .tank-hero{padding:4px 7px}
+.shell:not([data-count='4']) .mpanel{grid-template-columns:auto auto minmax(0,1fr) auto; grid-template-rows:auto auto}
+.shell:not([data-count='4']) .mp-valrow{grid-area:1/3}
+.shell:not([data-count='4']) .mp-state{grid-area:1/4}
+.shell:not([data-count='4']) .rbar{grid-area:2/1/3/5}
+}
+@container hostcard (max-width:349px){.shell[data-count='4']{min-height:392px}
+.shell[data-count='4'] .mgrid{grid-template-columns:1fr}
+.shell[data-count='4'] .mpanel{grid-template-columns:21px 28px minmax(55px,1fr) minmax(26px,.75fr) auto; grid-template-rows:auto; gap:4px}
+.shell[data-count='4'] .mp-valrow{grid-area:1/3}
+.shell[data-count='4'] .rbar{grid-area:1/4; margin:0}
+.shell[data-count='4'] .mp-state{grid-area:1/5}
+.mp-val{font-size:19px}
+.dropicon{width:23px; height:23px}
+.switchbox{gap:1px}
+.head{gap:4px}
+.head h2{font-size:14px}
+.marker-label{font-size:8px}
+}
+@container hostcard (min-width:350px) and (max-width:749px){.mpanel{padding:4px 8px; row-gap:2px}
+.tank-hero{padding-block:4px}
+.th-facts{margin-top:2px}
+.rbar{margin-top:1px}
+}
+@container hostcard (max-width:310px){.shell[data-count='4'] .mpanel{grid-template-columns:18px 25px minmax(96px,1fr) minmax(14px,.42fr) auto; gap:3px}
+.shell[data-count='4']{min-height:405px}
+}
+@container hostcard (min-width:750px){.mpanel{row-gap:3px}
+.shell[data-count='1'],.shell[data-count='0']{min-height:169px}
+}
+@container hostcard (max-width:749px){.shell[data-count='1']{min-height:231px}
+.shell[data-count='0']{min-height:169px}
+.shell[data-count='4'] .tank-hero{grid-template-columns:77px minmax(0,1fr)}
+.shell[data-count='4'] .vessel-wrap{width:72px; height:77px}
+}
+@container hostcard (max-width:349px){.shell[data-count='4']{min-height:414px}
+}
+@container hostcard (max-width:749px){
+  .shell:is([data-count='2'],[data-count='3']) .mpanel{grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto auto auto}
+  .shell:is([data-count='2'],[data-count='3']) .mp-state{grid-area:1/3}
+  .shell:is([data-count='2'],[data-count='3']) .mp-valrow{grid-area:2/1/3/4}
+  .shell:is([data-count='2'],[data-count='3']) .rbar{grid-area:3/1/4/4}
+}
+@media(prefers-reduced-motion:reduce){.mpanel.alarm .rbar-mark,.wake,.mpanel:after{animation:none!important; transition:none!important}}
+`;
+
   // Static SVG literals (no dynamic content) — safe to inline.
   const DROP_SVG = `<svg viewBox="0 0 24 24"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>`;
   const METRIC_ICONS = {
@@ -611,7 +753,7 @@ button{font:inherit;cursor:pointer}
     _signature() {
       const t = this._cfg || {};
       return JSON.stringify([
-        this._entryId, this._error, this._isDark(),
+        this._entryId, this._error, this._isDark(), displayMode(this._config?.display_mode), this._title(),
         t.name, t.subtitle, t.scale_max, t.refill_low, t.refill_high,
         t.level_alarm_low, t.level_alarm_high,
         METRICS.map((k) => [t[`${k}_sensor`], t[`${k}_low`], t[`${k}_high`], t[`${k}_enabled`]]),
@@ -640,6 +782,13 @@ button{font:inherit;cursor:pointer}
     }
 
     _anomaliesHtml(ev, refillOn) {
+      if (displayMode(this._config?.display_mode) !== "standard") {
+        const alarms = METRICS.filter((k) => ev.alarms[k]).length + Number(ev.levelLow || ev.levelHigh);
+        const missing = ["level", ...METRICS].filter((k) => this._cfg?.[`${k}_sensor`] && ev.values[k] == null).length;
+        const text = [alarms ? `${alarms} 項告警` : "", missing ? `${missing} 項無讀值` : ""].filter(Boolean).join(" · ")
+          || (refillOn ? "補水中" : "正常");
+        return `<span class="pill ${alarms ? "high" : missing ? "wait" : refillOn ? "run" : "good"}">${text}</span>`;
+      }
       const pills = [];
       if (ev.levelLow) pills.push(`<span class="pill high">液位過低告警</span>`);
       if (ev.levelHigh) pills.push(`<span class="pill high">液位過高告警</span>`);
@@ -692,6 +841,8 @@ button{font:inherit;cursor:pointer}
     _renderFull() {
       const root = this._root;
       if (!root) return;
+      // Limit overrides to real tank views; loading/error/picker screens stay unchanged.
+      if (this._compactStyle) this._compactStyle.remove();
       const dark = this._isDark();
 
       if (this._error && !this._cfg) {
@@ -714,6 +865,8 @@ button{font:inherit;cursor:pointer}
       }
 
       const tank = this._cfg;
+      const mode = displayMode(this._config?.display_mode);
+      const compact = mode !== "standard";
       const ev = evalDisplay(tank, this._hass);
       const refillEntity = tank.refill_switch;
       const refillState = refillEntity && this._hass.states ? this._hass.states[refillEntity] : null;
@@ -764,6 +917,7 @@ button{font:inherit;cursor:pointer}
             <div class="rbar-track">
               <div class="rbar-band" style="${bandStyle}"></div>
               <div class="rbar-mark" style="left:${markPos}%;${value === null || !bound ? "opacity:.35" : ""}"></div>
+              ${mode === "compact_echo" && hasThr ? `<span class="wake" aria-hidden="true" style="left:${markPos}%"></span>` : ""}
             </div>
             <div class="rbar-ends"><span>${endLo}</span><span></span><span>${endHi}</span></div>
           </div>
@@ -779,7 +933,7 @@ button{font:inherit;cursor:pointer}
       // Hide unset/unconfigured items; the header and the level hero are required.
       const factItems = [];
       if (scale != null) factItems.push(`<span>量程 <b>${fmt(0, 2)} – ${esc(fmt(scale, 2))} m</b></span>`);
-      if (hasBand) factItems.push(`<span>補水帶 <b>${esc(fmt(bandLow, 2))} – ${esc(fmt(bandHigh, 2))} m</b></span>`);
+      if (hasBand) factItems.push(`<span class="refill-band">補水帶 <b>${esc(fmt(bandLow, 2))} – ${esc(fmt(bandHigh, 2))} m</b></span>`);
       if (alarmLow != null || alarmHigh != null) factItems.push(`<span>告警 <b>${alarmFacts}</b></span>`);
       const factsHtml = factItems.length ? `<div class="th-facts">${factItems.join("")}</div>` : "";
       const showRel = Boolean(tank.level_sensor) && hasBand;
@@ -791,7 +945,8 @@ button{font:inherit;cursor:pointer}
       if (!refillEntity) layoutCls.push("nofe");
       const footerHtml = refillEntity
         ? `<footer class="t3">
-            <div class="sw-row">
+            <div class="sw-row${compact ? " switchbox" : ""}">
+              ${compact ? `<span aria-hidden="true">補水</span>` : ""}
               <span class="sw-ic" aria-hidden="true">${SW_SVG}</span>
               <span class="sw-name">補水開關</span>
               <span class="sw-mode">手動模式 · ${esc(refillEntity)}</span>
@@ -807,14 +962,15 @@ button{font:inherit;cursor:pointer}
       // All dynamic interpolations below pass through esc() or fmt(); the rest
       // is fixed markup of this module (see the XSS note in the file header).
       root.innerHTML = `
-      <div class="shell${dark ? " dark" : ""}" aria-label="${esc(this._title())} 狀態卡">
+      <div class="shell${dark ? " dark" : ""}" data-display-mode="${mode}" data-count="${boundMetrics.length}" aria-label="${esc(this._title())} 狀態卡">
         <header class="head">
           <span class="dropicon" aria-hidden="true">${DROP_SVG}</span>
-          <div>
+          <div class="identity">
             <h2>${esc(this._title())}</h2>
             <div class="sub">${esc(this._subtitle())}</div>
           </div>
           <div class="anom-area" role="status" aria-live="polite">${this._anomaliesHtml(ev, refillOn)}</div>
+          ${compact ? footerHtml : ""}
         </header>
         <div class="${layoutCls.join(" ")}">
           <div class="panel tank-hero ${levelAlarm ? "alarm" : ""} ${refilling ? "refilling" : ""}">
@@ -848,9 +1004,13 @@ button{font:inherit;cursor:pointer}
             </div>
           </div>
           ${mwrapHtml}
-          ${footerHtml}
+          ${compact ? "" : footerHtml}
         </div>
       </div>`;
+      if (compact) {
+        this._compactStyle ||= Object.assign(document.createElement("style"), { textContent: COMPACT_CARD_CSS });
+        this.shadowRoot.append(this._compactStyle);
+      }
       this._displayed = {};
     }
 
@@ -872,6 +1032,7 @@ button{font:inherit;cursor:pointer}
       const root = this._root;
       const tank = this._cfg;
       const ev = evalDisplay(tank, this._hass);
+      const compact = displayMode(this._config?.display_mode) !== "standard";
       const scale = tank.scale_max;
       const level = ev.values.level;
       const bandLow = tank.refill_low;
@@ -897,7 +1058,14 @@ button{font:inherit;cursor:pointer}
         vessel.classList.toggle("running", refilling);
         vessel.classList.toggle("dry", level !== null && level <= 0.01);
         const hero = root.querySelector(".tank-hero");
-        if (hero) hero.classList.toggle("refilling", refilling);
+        if (hero) {
+          hero.classList.toggle("refilling", refilling);
+          if (compact) {
+            hero.classList.toggle("alarm", levelAlarm);
+            hero.toggleAttribute("data-missing", level === null);
+            if (level === null) vessel.removeAttribute("aria-valuenow");
+          }
+        }
       }
       const relEl = root.querySelector('[data-slot="relation"]');
       if (relEl) {
@@ -917,6 +1085,7 @@ button{font:inherit;cursor:pointer}
         const value = ev.values[key];
         const state = this._metricState(key, ev);
         panel.classList.toggle("alarm", Boolean(ev.alarms[key]));
+        if (compact) panel.dataset.state = state === "unavailable" ? "missing" : state;
         const stateEl = panel.querySelector(".mp-state");
         if (stateEl) stateEl.outerHTML = this._statePillHtml(state);
         const valEl = panel.querySelector("[data-val]");
@@ -924,6 +1093,7 @@ button{font:inherit;cursor:pointer}
         if (value === null || value === undefined) {
           if (valEl) valEl.textContent = "—";
           this._displayed[key] = null;
+          if (compact) delete panel.dataset.dir;
         } else if (prev === undefined || prev === null) {
           if (valEl) valEl.textContent = fmt(value, DP[key]);
           this._displayed[key] = value;
@@ -942,7 +1112,15 @@ button{font:inherit;cursor:pointer}
           const geom = rbarGeom(lo, hi);
           const mark = panel.querySelector(".rbar-mark");
           if (mark && value !== null) {
-            mark.style.left = `${rbarPos(geom, value)}%`;
+            const position = `${rbarPos(geom, value)}%`;
+            if (compact) {
+              panel.style.setProperty("--tide", position);
+              const wake = panel.querySelector(".wake");
+              if (wake && (prev == null || mark.style.left !== position)) {
+                wake.style.left = prev == null ? position : mark.style.left;
+              }
+            }
+            mark.style.left = position;
             mark.style.opacity = "1";
           }
         }
@@ -999,7 +1177,7 @@ button{font:inherit;cursor:pointer}
   // the editor uses the BACKEND's field structure and settings logic: the
   // fields/field_types come from the integration's single schema table and
   // saves go through the same WS API + CAS validation the options flow uses.
-  // Entry binding is a YAML-level field committed through config-changed.
+  // Entry binding and display mode are card-level fields saved through config-changed.
   const EDITOR_TAG = `${TAG}-editor`;
 
   const EDITOR_CSS = `
@@ -1022,6 +1200,9 @@ button{font:inherit;cursor:pointer}
 .efield input[type=text],.efield input[type=number],.efield textarea{width:100%;box-sizing:border-box;border:1px solid var(--divider-color,#cddce7);border-radius:8px;padding:8px 9px;font-size:13px;font-family:inherit;background:var(--card-background-color,#fff);color:var(--primary-text-color,#1c2b36)}
 .efield input:focus,.efield textarea:focus{outline:2px solid var(--primary-color,#075f92);outline-offset:1px}
 .efield textarea{min-height:72px;resize:vertical;font-family:ui-monospace,Consolas,monospace}
+.edisplay{margin-bottom:12px}
+.edisplay select{width:100%;min-height:44px;border:1px solid var(--divider-color,#cddce7);border-radius:8px;
+  padding:6px 9px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#1c2b36);font:inherit}
 .efield.wide{grid-column:1/-1}
 .efields.stack{grid-template-columns:1fr}
 .eservice{grid-column:1/-1;min-width:0;max-width:100%;--service-control-padding:0;--settings-row-content-width:100%}
@@ -1128,6 +1309,8 @@ button{font:inherit;cursor:pointer}
       this._config = next;
       // Re-setting the same config (the dialog syncs on every render) must not
       // re-render: that would steal focus from an open entity picker.
+      const modeControl = this._shell.querySelector("[data-display-mode-control]");
+      if (modeControl) modeControl.value = displayMode(next.display_mode);
       if (!same || !this._tank) this._load();
     }
 
@@ -1180,6 +1363,18 @@ button{font:inherit;cursor:pointer}
       }
     }
 
+    _displaySection() {
+      const current = displayMode(this._config?.display_mode);
+      return `<section class="efield edisplay">
+        <label for="display-mode">顯示模式</label>
+        <select id="display-mode" data-display-mode-control>
+          ${Object.entries(DISPLAY_MODES).map(([key, label]) =>
+            `<option value="${key}"${key === current ? " selected" : ""}>${label}</option>`).join("")}
+        </select>
+        <p class="ehint">僅套用於這張卡片，使用儀表板的「儲存」保留變更。</p>
+      </section>`;
+    }
+
     _entrySection() {
       const entries = this._entries || [];
       if (!entries.length) {
@@ -1203,17 +1398,17 @@ button{font:inherit;cursor:pointer}
       this._serviceControl = null;
       this._serviceValue = null;
       if (this._error && !this._tank) {
-        shell.innerHTML = `<div class="notice err">${esc(this._error)}</div>`;
+        shell.innerHTML = this._displaySection() + `<div class="notice err">${esc(this._error)}</div>`;
         return;
       }
       if (!this._entryId) {
-        shell.innerHTML = this._entrySection()
+        shell.innerHTML = this._displaySection() + this._entrySection()
           + `<p class="ehint">請選擇要綁定的養液桶，或到「設定 → 裝置與服務」新增條目。</p>`;
         this._enhanceControls();
         return;
       }
       if (!this._tank || !this._meta) {
-        shell.innerHTML = `<div class="notice">載入養液桶設定中…</div>`;
+        shell.innerHTML = this._displaySection() + `<div class="notice">載入養液桶設定中…</div>`;
         return;
       }
       const fields = this._meta.fields || [];
@@ -1224,6 +1419,7 @@ button{font:inherit;cursor:pointer}
       const panes = [];
       for (const tab of EDITOR_TABS) {
         let inner = "";
+        if (tab.id === "display") inner += this._displaySection();
         if (tab.entry) inner += this._entrySection();
         if (tab.metrics) {
           const metricKeys = tab.metrics
@@ -1362,6 +1558,14 @@ button{font:inherit;cursor:pointer}
 
     _onChange(event) {
       const target = event.target;
+      if (target?.matches("[data-display-mode-control]")) {
+        const config = { ...this._config, display_mode: displayMode(target.value) };
+        this._config = config;
+        this.dispatchEvent(new CustomEvent("config-changed", {
+          detail: { config: structuredClone(config) }, bubbles: true, composed: true,
+        }));
+        return;
+      }
       const radio = target && target.closest ? target.closest("input[type=radio][data-entry]") : null;
       if (!radio) return;
       this._pickEntry(radio.dataset.entry);
