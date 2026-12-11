@@ -858,7 +858,12 @@ button{font:inherit;cursor:pointer}
           this._cfgFetchedAt = Date.now();
         } finally {
           this._configPromise = null;
-          this._sig = null;
+          // Do NOT null _sig here: a content-identical reload must not force a
+          // full re-render. It used to rebuild the DOM every CONFIG_TTL_MS and
+          // killed running animations (the looping flash died ~60s after each
+          // change). Changed content still re-renders via the natural
+          // _signature() diff in _onHass; the picker's 'pick' path nulls _sig
+          // explicitly at its call site.
           this._onHass();
         }
       })();

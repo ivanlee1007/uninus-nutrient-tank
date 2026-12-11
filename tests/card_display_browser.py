@@ -137,6 +137,11 @@ with sync_playwright() as pw:
     expect(card.locator('[data-m=ec] .valdir i.up')).to_have_css('animation-iteration-count', 'infinite')
     # hero level fell in this scene (0.64 → 0.49): ▼ in the lower zone
     expect(card.locator('.valdir[data-vk=level]')).to_have_class('valdir show-down')
+    # a config TTL reload must NOT rebuild the DOM and kill the looping flash
+    page.evaluate("document.querySelector('nutrient-tank-card')._loadConfig(true)")
+    page.wait_for_timeout(400)
+    expect(card.locator('[data-m=ec] .rbar-flash')).to_have_class('rbar-flash run-inc')
+    page.evaluate('() => { wire.length = 0; }')  # the probe's own WS calls must not pollute later wire asserts
     assert current.evaluate('e=>e.isConnected')
     page.evaluate("setScene('refill')")
     expect(card.locator('.vessel.running .stream')).to_have_css('opacity','0.95')
