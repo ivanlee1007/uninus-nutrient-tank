@@ -189,12 +189,11 @@ button{font:inherit;cursor:pointer}
 .anom-area{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center;max-width:100%}
 
 /* ===== header refill chip (switch_position: top, standard mode only) ===== */
-.head-switch{display:flex;align-items:center;gap:7px;flex:none;padding:3px 9px;
-  background:var(--card);border:1px solid var(--line);border-radius:10px;
-  box-shadow:0 1px 3px rgba(20,40,55,.10),0 4px 12px rgba(20,40,55,.07)}
+/* Bare label+toggle on the shell background — no chip container (per user
+   request 2026-12-11): the class remains as a structural/test hook. */
+.head-switch{display:flex;align-items:center;gap:7px;flex:none}
 .hs-label{font-size:11px;font-weight:700;color:var(--muted-line);white-space:nowrap}
 .head-switch .mode-switch{margin-left:0;min-height:20px}
-.shell.dark .head-switch{box-shadow:0 1px 3px rgba(0,0,0,.35),0 4px 12px rgba(0,0,0,.25)}
 
 /* ===== layout: narrow = stacked; wide = hero left (width-capped) + metrics right ===== */
 .layout{display:flex;flex-direction:column;gap:9px}
