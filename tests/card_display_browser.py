@@ -129,6 +129,10 @@ with sync_playwright() as pw:
     page.evaluate("setScene('rising')")
     expect(card.locator('[data-m=ec]')).to_have_attribute('data-dir','up')
     expect(card.locator('[data-val=ec]')).to_have_text('1.83')
+    # demo-5 event pulse: flash sweep + direction-aware afterimage on the bar
+    expect(card.locator('[data-m=ec] .rbar-flash')).to_have_class('rbar-flash run-inc')
+    expect(card.locator('[data-m=ec] .rbar-ind')).to_have_class('rbar-ind run-up')
+    expect(card.locator('[data-m=ec] .rbar-ind')).to_have_text('▲')
     assert current.evaluate('e=>e.isConnected')
     page.evaluate("setScene('refill')")
     expect(card.locator('.vessel.running .stream')).to_have_css('opacity','0.95')

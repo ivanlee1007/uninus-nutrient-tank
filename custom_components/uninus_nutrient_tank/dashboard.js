@@ -243,13 +243,13 @@ button{font:inherit;cursor:pointer}
 /* ===== metric matrix: 2×2, 1-col when very narrow ===== */
 .mgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
 @container card (max-width:319px){.mgrid{grid-template-columns:1fr}}
-.mpanel{position:relative;padding:10px 13px 11px;overflow:hidden;display:flex;flex-direction:column;gap:7px}
+.mpanel{position:relative;padding:10px 13px 11px;overflow:hidden;display:flex;flex-direction:column;gap:7px;--band-c:var(--acc)}
 .mpanel::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--acc),transparent 88%)}
 .mpanel[data-m="ph"]{--acc:var(--ph);--acc-bg:var(--ph-bg)}
 .mpanel[data-m="ec"]{--acc:var(--ec);--acc-bg:var(--ec-bg)}
 .mpanel[data-m="do"]{--acc:var(--do);--acc-bg:var(--do-bg)}
 .mpanel[data-m="temp"]{--acc:var(--temp);--acc-bg:var(--temp-bg)}
-.mpanel.alarm{border-color:var(--high-border);background:linear-gradient(180deg,var(--high-bg),var(--card) 55%)}
+.mpanel.alarm{border-color:var(--high-border);background:linear-gradient(180deg,var(--high-bg),var(--card) 55%);--band-c:var(--high)}
 .mpanel.alarm .mp-val{color:var(--high)}
 .mpanel.unbound{border-style:dashed}
 .mp-top{display:flex;align-items:center;gap:7px}
@@ -261,20 +261,47 @@ button{font:inherit;cursor:pointer}
 .mp-valrow{display:flex;align-items:baseline;gap:4px}
 .mp-val{font-size:29px;font-weight:800;letter-spacing:-.045em;line-height:1;font-variant-numeric:tabular-nums}
 .mp-unit{font-size:11px;font-weight:700;color:var(--muted)}
-.m-arrow{font-size:14px;font-weight:800;opacity:0;transition:opacity .3s;width:14px}
-.mpanel[data-dir="up"] .m-arrow,.mpanel[data-dir="down"] .m-arrow{opacity:1}
-.mpanel[data-dir="up"] .m-arrow{color:var(--wait)}
-.mpanel[data-dir="down"] .m-arrow{color:var(--low)}
 .rbar{margin-top:auto}
 .rbar-track{position:relative;height:8px;border-radius:4px;background:var(--panel);border:1px solid var(--panel-line)}
-.rbar-band{position:absolute;top:0;bottom:0;border-radius:3px;background:var(--acc);opacity:.3}
-.mpanel.alarm .rbar-band{background:var(--high);opacity:.35}
-.rbar-mark{position:absolute;top:50%;width:13px;height:13px;border-radius:50%;background:var(--acc);
+/* Ambient layer: slow diagonal flow inside the threshold band, tinted by --band-c
+   (accent, or --high when alarming, or --low in compact low state). */
+.rbar-band{position:absolute;top:0;bottom:0;border-radius:3px;opacity:.3;
+  background:repeating-linear-gradient(115deg,color-mix(in srgb,var(--band-c) 36%,transparent) 0 5px,color-mix(in srgb,var(--band-c) 11%,transparent) 5px 11px);
+  animation:rbar-band-flow 3.4s linear infinite}
+@keyframes rbar-band-flow{to{background-position:-22px 0}}
+.mpanel.alarm .rbar-band{opacity:.35}
+.rbar-mark{position:absolute;top:50%;width:13px;height:13px;border-radius:50%;background:var(--acc);color:var(--acc);
   border:2.5px solid var(--card);box-shadow:0 1px 3px rgba(20,40,55,.4);
-  transform:translate(-50%,-50%);transition:left .7s cubic-bezier(.2,.7,.25,1),background .3s}
-.mpanel.alarm .rbar-mark{background:var(--high);box-shadow:0 0 0 3px var(--high-bg),0 1px 4px rgba(20,40,55,.35)}
+  transform:translate(-50%,-50%);transition:left .7s cubic-bezier(.2,.7,.25,1),background .3s;
+  animation:rbar-mark-breath 2.6s ease-in-out infinite}
+/* Ambient layer: breathing halo radiating from the marker dot. */
+@keyframes rbar-mark-breath{0%,100%{box-shadow:0 1px 3px rgba(20,40,55,.4),0 0 0 0 color-mix(in srgb,currentColor 42%,transparent)}
+  50%{box-shadow:0 1px 3px rgba(20,40,55,.4),0 0 0 5px color-mix(in srgb,currentColor 0%,transparent)}}
+.mpanel.alarm .rbar-mark{background:var(--high);color:var(--high);
+  box-shadow:0 0 0 3px var(--high-bg),0 1px 4px rgba(20,40,55,.35);
+  animation:rbar-mark-alarm 1.35s ease-in-out infinite}
+/* Alarm layer: heartbeat pulse layered on the static alarm ring. */
+@keyframes rbar-mark-alarm{0%,100%{box-shadow:0 0 0 3px var(--high-bg),0 1px 4px rgba(20,40,55,.35),0 0 0 0 color-mix(in srgb,var(--high) 0%,transparent)}
+  50%{box-shadow:0 0 0 3px var(--high-bg),0 1px 4px rgba(20,40,55,.35),0 0 0 6px color-mix(in srgb,var(--high) 32%,transparent)}}
 .rbar-ends{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:3px}
 .mpanel.unbound .rbar{opacity:.4}
+.mpanel.unbound .rbar-mark{animation:none}
+/* Event layer (demo 5): flash sweep + direction-aware ▲/▼ afterimage on value change.
+   Rise → ▲ floats up above the dot; fall → ▼ sinks below it; both fade over 2s. */
+.rbar-flash{position:absolute;inset:0;border-radius:inherit;background:var(--band-c);filter:brightness(.75);
+  opacity:0;transform:scaleX(0);transform-origin:left;pointer-events:none}
+.rbar-flash.run-inc{animation:rbar-flash-inc 1.6s ease-out forwards}
+.rbar-flash.run-dec{animation:rbar-flash-dec 1.6s ease-out forwards}
+@keyframes rbar-flash-inc{0%{opacity:.5;transform:scaleX(var(--from,.3))}100%{opacity:0;transform:scaleX(1)}}
+@keyframes rbar-flash-dec{0%{opacity:0;transform:scaleX(1)}
+  55%{opacity:.45;transform:scaleX(calc((1 + var(--to,.3)) / 2))}
+  100%{opacity:0;transform:scaleX(var(--to,.3))}}
+.rbar-ind{position:absolute;top:-15px;left:50%;transform:translateX(-50%);font-size:10px;line-height:1;
+  font-weight:800;color:var(--band-c);opacity:0;pointer-events:none;z-index:2}
+.rbar-ind.run-up{animation:rbar-ind-up-fade 2s ease-out forwards}
+@keyframes rbar-ind-up-fade{0%{opacity:1;transform:translate(-50%,4px)}100%{opacity:0;transform:translate(-50%,-9px)}}
+.rbar-ind.run-down{top:calc(100% + 6px);animation:rbar-ind-down-fade 2s ease-out forwards}
+@keyframes rbar-ind-down-fade{0%{opacity:1;transform:translate(-50%,-4px)}100%{opacity:0;transform:translate(-50%,9px)}}
 
 /* ===== refill switch tile (switch_position: tile) ===== */
 /* Neutral accent = "control" semantics, distinct from the sensor accents. */
@@ -439,7 +466,8 @@ button{font:inherit;cursor:pointer}
 
 @media (prefers-reduced-motion:reduce){
   .water,.ripple,.water::before,.water::after,.water.running::after,.water.running .sr,.bub,.vortex,.sr,.stream,.stream::after,.rim,.sheen,.vessel.alert,.tank-hero.refilling .th-ic{animation:none;transition:none}
-  .rbar-mark{transition:none}
+  .rbar-mark{transition:none;animation:none}
+  .rbar-band,.rbar-flash,.rbar-ind{animation:none}
   .switch-track,.switch-track::after{transition:none}
 }
 `;
@@ -513,14 +541,16 @@ button{font:inherit;cursor:pointer}
 .mp-valrow{grid-area:2/1/3/4; gap:3px; flex-wrap:nowrap; align-items:baseline}
 .mp-val{font-size:22px}
 .mp-unit{font-size:10.5px; color:var(--muted-line)}
-.m-arrow{margin-left:1px; font-size:13px}
 .rbar{position:absolute; right:9px; bottom:9px; width:30%; margin:0}
 .rbar-track{height:5px}
 .rbar-mark{width:9px; height:9px; border-width:1.5px}
+.rbar-ind{font-size:9px}
+.rbar-ind.run-up{top:-12px}
+.rbar-ind.run-down{top:calc(100% + 3px)}
 .rbar-ends{display:none}
-.mpanel[data-state=low]{background:linear-gradient(180deg,color-mix(in srgb,var(--low) 16%,var(--card)),var(--card) 85%); border-color:color-mix(in srgb,var(--low) 45%,var(--line))}
+.mpanel[data-state=low]{background:linear-gradient(180deg,color-mix(in srgb,var(--low) 16%,var(--card)),var(--card) 85%); border-color:color-mix(in srgb,var(--low) 45%,var(--line)); --band-c:var(--low)}
 .mpanel[data-state=low] .mp-val{color:var(--low)}
-.mpanel[data-state=low] .rbar-mark,.mpanel[data-state=low] .rbar-band{background:var(--low)}
+.mpanel[data-state=low] .rbar-mark{background:var(--low);color:var(--low)}
 .mpanel[data-state=missing] .rbar-mark{display:none}
 .mpanel[data-state=missing]{border-style:dashed}
 .tank-hero[data-missing] .water{visibility:hidden}
@@ -621,7 +651,7 @@ button{font:inherit;cursor:pointer}
   .shell[data-count='3'] .mgrid{row-gap:7px}
   .shell[data-count='3'] .mpanel{row-gap:5px;padding-block:5px}
 }
-@media(prefers-reduced-motion:reduce){.mpanel.alarm .rbar-mark,.wake,.mpanel:after{animation:none!important; transition:none!important}}
+@media(prefers-reduced-motion:reduce){.mpanel.alarm .rbar-mark,.wake,.mpanel:after,.rbar-band,.rbar-flash,.rbar-ind{animation:none!important; transition:none!important}}
 `;
 
   // Static SVG literals (no dynamic content) — safe to inline.
@@ -989,12 +1019,13 @@ button{font:inherit;cursor:pointer}
           <div class="mp-valrow">
             <span class="mp-val" data-val="${key}">${state === "unbound" || value === null ? "—" : fmt(value, DP[key])}</span>
             <span class="mp-unit">${esc(unit)}</span>
-            <span class="m-arrow">↑</span>
           </div>
           <div class="rbar">
             <div class="rbar-track">
               <div class="rbar-band" style="${bandStyle}"></div>
               <div class="rbar-mark" style="left:${markPos}%;${value === null || !bound ? "opacity:.35" : ""}"></div>
+              <span class="rbar-flash" aria-hidden="true"></span>
+              <span class="rbar-ind" aria-hidden="true"></span>
               ${mode === "compact_echo" && hasThr ? `<span class="wake" aria-hidden="true" style="left:${markPos}%"></span>` : ""}
             </div>
             <div class="rbar-ends"><span>${endLo}</span><span></span><span>${endHi}</span></div>
@@ -1142,6 +1173,28 @@ button{font:inherit;cursor:pointer}
       if (this._cfg) this._updateLive();
     }
 
+    /** Demo-5 event pulse on a metric tile: flash sweep + direction-aware
+     *  ▲/▼ afterimage (rise → ▲ floats above the dot, fall → ▼ sinks below). */
+    _fireMetricPulse(panel, geom, value, up) {
+      const position = rbarPos(geom, value);
+      const flash = panel.querySelector(".rbar-flash");
+      if (flash) {
+        flash.style.setProperty("--from", (position / 100).toFixed(3));
+        flash.style.setProperty("--to", (position / 100).toFixed(3));
+        flash.classList.remove("run-inc", "run-dec");
+        void flash.offsetWidth;
+        flash.classList.add(up ? "run-inc" : "run-dec");
+      }
+      const ind = panel.querySelector(".rbar-ind");
+      if (ind) {
+        ind.textContent = up ? "▲" : "▼";
+        ind.style.left = `${position}%`;
+        ind.classList.remove("run-up", "run-down");
+        void ind.offsetWidth;
+        ind.classList.add(up ? "run-up" : "run-down");
+      }
+    }
+
     /** Targeted updates that preserve CSS transitions and animations. */
     _updateLive() {
       const root = this._root;
@@ -1205,6 +1258,7 @@ button{font:inherit;cursor:pointer}
         if (stateEl) stateEl.outerHTML = this._statePillHtml(state);
         const valEl = panel.querySelector("[data-val]");
         const prev = this._displayed[key];
+        let changed = false;
         if (value === null || value === undefined) {
           if (valEl) valEl.textContent = "—";
           this._displayed[key] = null;
@@ -1215,11 +1269,10 @@ button{font:inherit;cursor:pointer}
         } else if (Math.abs(prev - value) > 1e-9) {
           animate(valEl, prev, value, DP[key]);
           panel.dataset.dir = value > prev ? "up" : "down";
-          const arrow = panel.querySelector(".m-arrow");
-          if (arrow) arrow.textContent = value > prev ? "↑" : "↓";
           clearTimeout(this._dirTimers[key]);
           this._dirTimers[key] = setTimeout(() => { delete panel.dataset.dir; }, 2600);
           this._displayed[key] = value;
+          changed = true;
         }
         const lo = tank[`${key}_low`];
         const hi = tank[`${key}_high`];
@@ -1237,6 +1290,7 @@ button{font:inherit;cursor:pointer}
             }
             mark.style.left = position;
             mark.style.opacity = "1";
+            if (changed) this._fireMetricPulse(panel, geom, value, value > prev);
           }
         }
       }
