@@ -12,6 +12,26 @@ from custom_components.uninus_nutrient_tank.config_flow import (
 )
 
 
+def test_number_selectors_use_step_any_for_decimal_thresholds():
+    """Regression: HA's NumberSelector defaults to step=1, so the settings UI
+    frontend rejected decimal thresholds (EC 0.3/1.1 → "closest valid values
+    0 and 1"). Every numeric field must use step="any", matching the card
+    editor's step="any" inputs and the server-side float validation."""
+    from homeassistant.helpers.selector import NumberSelector
+
+    from custom_components.uninus_nutrient_tank.config_flow import (
+        _NUMBER_FIELDS,
+        _selector,
+    )
+
+    assert {"ec_low", "ec_high", "ph_low", "do_high", "temp_low",
+            "scale_max", "refill_low", "level_alarm_high"} <= _NUMBER_FIELDS
+    for key in _NUMBER_FIELDS:
+        sel = _selector(key)
+        assert isinstance(sel, NumberSelector), key
+        assert sel.config.get("step") == "any", key
+
+
 def test_flow_schema_exposes_exactly_the_shared_fields():
     built = tank_schema()
     keys = {getattr(marker, "schema", marker) for marker in built.schema}

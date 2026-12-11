@@ -80,7 +80,11 @@ def _selector(key: str):
     if key == "refill_switch":
         return EntitySelector({"domain": ["switch"]})
     if key in _NUMBER_FIELDS:
-        return NumberSelector({"mode": "box"})
+        # step="any": HA's NumberSelector defaults to step=1, and the settings
+        # UI frontend then rejects decimal thresholds (EC 0.3 → "closest valid
+        # value 0/1"). "any" matches the card editor's step="any" inputs and
+        # the server-side float validation in schema.py.
+        return NumberSelector({"mode": "box", "step": "any"})
     if key in _BOOL_FIELDS:
         return BooleanSelector()
     return TextSelector()
