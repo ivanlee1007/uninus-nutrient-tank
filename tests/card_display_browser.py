@@ -129,13 +129,13 @@ with sync_playwright() as pw:
     page.evaluate("setScene('rising')")
     expect(card.locator('[data-m=ec]')).to_have_attribute('data-dir','up')
     expect(card.locator('[data-val=ec]')).to_have_text('1.83')
-    # demo-5 event pulse: flash sweep + direction-aware afterimage on the bar
+    # event pulse: looping flash + sticky two-zone direction indicator (語意綠/琥珀)
     expect(card.locator('[data-m=ec] .rbar-flash')).to_have_class('rbar-flash run-inc')
-    expect(card.locator('[data-m=ec] .rbar-ind')).to_have_class('rbar-ind run-up')
-    expect(card.locator('[data-m=ec] .rbar-ind')).to_have_text('▲')
-    # bar-card-aligned persistence: the flash loops until the next change
     expect(card.locator('[data-m=ec] .rbar-flash')).to_have_css('animation-iteration-count', 'infinite')
-    expect(card.locator('[data-m=ec] .rbar-ind')).to_have_css('animation-iteration-count', '1')
+    expect(card.locator('[data-m=ec] .valdir')).to_have_class('valdir show-up')
+    expect(card.locator('[data-m=ec] .valdir i.up')).to_have_css('animation-iteration-count', 'infinite')
+    # hero level fell in this scene (0.64 → 0.49): ▼ in the lower zone
+    expect(card.locator('.valdir[data-vk=level]')).to_have_class('valdir show-down')
     assert current.evaluate('e=>e.isConnected')
     page.evaluate("setScene('refill')")
     expect(card.locator('.vessel.running .stream')).to_have_css('opacity','0.95')
@@ -157,6 +157,8 @@ with sync_playwright() as pw:
                     expect(card.locator('.anom-area')).to_contain_text('無讀值')
                     # looping flash must stop when the reading goes missing
                     assert 'run-' not in (card.locator('[data-m=ec] .rbar-flash').get_attribute('class') or '')
+                    # direction zone blanks while missing (sticky memory kept)
+                    assert card.locator('[data-m=ec] .valdir').get_attribute('class') == 'valdir'
                 dim=page.evaluate('''()=>[...document.querySelectorAll('nutrient-tank-card')].map(c=>{const r=c.getBoundingClientRect();return [r.width,r.height]})''')
                 assert dim[0][0]==dim[1][0]==width,(mode,scene,dim)
                 assert 0<dim[0][1]<=dim[1][1]/2,(mode,scene,dim)

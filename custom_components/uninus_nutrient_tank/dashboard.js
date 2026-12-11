@@ -261,6 +261,21 @@ button{font:inherit;cursor:pointer}
 .mp-valrow{display:flex;align-items:baseline;gap:4px}
 .mp-val{font-size:29px;font-weight:800;letter-spacing:-.045em;line-height:1;font-variant-numeric:tabular-nums}
 .mp-unit{font-size:11px;font-weight:700;color:var(--muted)}
+/* Two-zone direction indicator left of each value (semantic: rise → green ▲ in
+   the upper-left zone, fall → amber ▼ in the lower-left zone). Reserved slot so
+   numbers never shift; direction is sticky with a float loop until the next
+   change; blanked on load and while a reading is missing. */
+.valdir{display:inline-grid;grid-template-rows:1fr 1fr;place-items:center;flex:none;
+  width:22px;height:40px;align-self:center}
+.valdir i{font-style:normal;font-size:15px;font-weight:800;line-height:1;opacity:0;transition:opacity .25s}
+.valdir i.up{color:var(--good)}
+.valdir i.down{color:var(--wait)}
+.valdir.show-up i.up{opacity:1;animation:vd-float-up 1.8s ease-in-out infinite}
+.valdir.show-down i.down{opacity:1;animation:vd-float-down 1.8s ease-in-out infinite}
+@keyframes vd-float-up{0%,100%{transform:translateY(0);opacity:1}50%{transform:translateY(-2.5px);opacity:.55}}
+@keyframes vd-float-down{0%,100%{transform:translateY(0);opacity:1}50%{transform:translateY(2.5px);opacity:.55}}
+.mpanel .valdir{width:17px;height:30px}
+.mpanel .valdir i{font-size:12px}
 .rbar{margin-top:auto}
 .rbar-track{position:relative;height:8px;border-radius:4px;background:var(--panel);border:1px solid var(--panel-line)}
 /* Ambient layer: slow diagonal flow inside the threshold band, tinted by --band-c
@@ -288,9 +303,8 @@ button{font:inherit;cursor:pointer}
 .mpanel.unbound .rbar-mark{animation:none}
 /* Event layer (demo 5, bar-card-aligned): on value change the flash sweep LOOPS
    infinitely (4s cycle) until the next change flips its direction — mirroring
-   bar-card's infinite ease-out animationbar persistence.
-   The ▲/▼ afterimage stays one-shot (2s fade): rise → ▲ floats above the dot,
-   fall → ▼ sinks below it. */
+   bar-card's infinite ease-out animationbar persistence. (The ▲/▼ direction
+   indicator moved to the .valdir zone left of each value.) */
 .rbar-flash{position:absolute;inset:0;border-radius:inherit;background:var(--band-c);filter:brightness(.75);
   opacity:0;transform:scaleX(0);transform-origin:left;pointer-events:none}
 .rbar-flash.run-inc{animation:rbar-flash-inc 4s ease-out infinite}
@@ -299,12 +313,6 @@ button{font:inherit;cursor:pointer}
 @keyframes rbar-flash-dec{0%{opacity:0;transform:scaleX(1)}
   55%{opacity:.45;transform:scaleX(calc((1 + var(--to,.3)) / 2))}
   100%{opacity:0;transform:scaleX(var(--to,.3))}}
-.rbar-ind{position:absolute;top:-15px;left:50%;transform:translateX(-50%);font-size:10px;line-height:1;
-  font-weight:800;color:var(--band-c);opacity:0;pointer-events:none;z-index:2}
-.rbar-ind.run-up{animation:rbar-ind-up-fade 2s ease-out forwards}
-@keyframes rbar-ind-up-fade{0%{opacity:1;transform:translate(-50%,4px)}100%{opacity:0;transform:translate(-50%,-9px)}}
-.rbar-ind.run-down{top:calc(100% + 6px);animation:rbar-ind-down-fade 2s ease-out forwards}
-@keyframes rbar-ind-down-fade{0%{opacity:1;transform:translate(-50%,-4px)}100%{opacity:0;transform:translate(-50%,9px)}}
 
 /* ===== refill switch tile (switch_position: tile) ===== */
 /* Neutral accent = "control" semantics, distinct from the sensor accents. */
@@ -470,7 +478,7 @@ button{font:inherit;cursor:pointer}
 @media (prefers-reduced-motion:reduce){
   .water,.ripple,.water::before,.water::after,.water.running::after,.water.running .sr,.bub,.vortex,.sr,.stream,.stream::after,.rim,.sheen,.vessel.alert,.tank-hero.refilling .th-ic{animation:none;transition:none}
   .rbar-mark{transition:none;animation:none}
-  .rbar-band,.rbar-flash,.rbar-ind{animation:none}
+  .rbar-band,.rbar-flash,.valdir i{animation:none}
   .switch-track,.switch-track::after{transition:none}
 }
 `;
@@ -547,9 +555,10 @@ button{font:inherit;cursor:pointer}
 .rbar{position:absolute; right:9px; bottom:9px; width:30%; margin:0}
 .rbar-track{height:5px}
 .rbar-mark{width:9px; height:9px; border-width:1.5px}
-.rbar-ind{font-size:9px}
-.rbar-ind.run-up{top:-12px}
-.rbar-ind.run-down{top:calc(100% + 3px)}
+.shell[data-display-mode^="compact"] .th-valrow .valdir{width:18px;height:28px}
+.shell[data-display-mode^="compact"] .th-valrow .valdir i{font-size:13px}
+.shell[data-display-mode^="compact"] .mpanel .valdir{width:15px;height:23px}
+.shell[data-display-mode^="compact"] .mpanel .valdir i{font-size:10px}
 .rbar-ends{display:none}
 .mpanel[data-state=low]{background:linear-gradient(180deg,color-mix(in srgb,var(--low) 16%,var(--card)),var(--card) 85%); border-color:color-mix(in srgb,var(--low) 45%,var(--line)); --band-c:var(--low)}
 .mpanel[data-state=low] .mp-val{color:var(--low)}
@@ -654,7 +663,7 @@ button{font:inherit;cursor:pointer}
   .shell[data-count='3'] .mgrid{row-gap:7px}
   .shell[data-count='3'] .mpanel{row-gap:5px;padding-block:5px}
 }
-@media(prefers-reduced-motion:reduce){.mpanel.alarm .rbar-mark,.wake,.mpanel:after,.rbar-band,.rbar-flash,.rbar-ind{animation:none!important; transition:none!important}}
+@media(prefers-reduced-motion:reduce){.mpanel.alarm .rbar-mark,.wake,.mpanel:after,.rbar-band,.rbar-flash{animation:none!important; transition:none!important}}
 `;
 
   // Static SVG literals (no dynamic content) — safe to inline.
@@ -693,6 +702,7 @@ button{font:inherit;cursor:pointer}
       this._entries = null;
       this._entryId = null;
       this._displayed = {};
+      this._lastDir = {};
       this._dirTimers = {};
       this._cfgFetchedAt = 0;
       this._configPromise = null;
@@ -1020,6 +1030,7 @@ button{font:inherit;cursor:pointer}
             ${this._statePillHtml(state)}
           </div>
           <div class="mp-valrow">
+            <span class="valdir${this._lastDir[key] ? ` show-${this._lastDir[key]}` : ""}" data-vk="${key}" aria-hidden="true"><i class="up">▲</i><i class="down">▼</i></span>
             <span class="mp-val" data-val="${key}">${state === "unbound" || value === null ? "—" : fmt(value, DP[key])}</span>
             <span class="mp-unit">${esc(unit)}</span>
           </div>
@@ -1028,7 +1039,6 @@ button{font:inherit;cursor:pointer}
               <div class="rbar-band" style="${bandStyle}"></div>
               <div class="rbar-mark" style="left:${markPos}%;${value === null || !bound ? "opacity:.35" : ""}"></div>
               <span class="rbar-flash" aria-hidden="true"></span>
-              <span class="rbar-ind" aria-hidden="true"></span>
               ${mode === "compact_echo" && hasThr ? `<span class="wake" aria-hidden="true" style="left:${markPos}%"></span>` : ""}
             </div>
             <div class="rbar-ends"><span>${endLo}</span><span></span><span>${endHi}</span></div>
@@ -1146,7 +1156,7 @@ button{font:inherit;cursor:pointer}
                 </span>
               </div>
               <div class="th-read">
-                <div class="th-valrow"><span class="value" data-val="level">${level === null ? "—" : fmt(level, DP.level)}</span><small> m</small></div>
+                <div class="th-valrow"><span class="valdir${this._lastDir.level ? ` show-${this._lastDir.level}` : ""}" data-vk="level" aria-hidden="true"><i class="up">▲</i><i class="down">▼</i></span><span class="value" data-val="level">${level === null ? "—" : fmt(level, DP.level)}</span><small> m</small></div>
                 ${showRel ? `<span class="relation" data-slot="relation" data-tone="${rel.tone}">${esc(rel.text)}</span>` : ""}
                 ${factsHtml}
               </div>
@@ -1176,26 +1186,25 @@ button{font:inherit;cursor:pointer}
       if (this._cfg) this._updateLive();
     }
 
-    /** Demo-5 event pulse on a metric tile: flash sweep + direction-aware
-     *  ▲/▼ afterimage (rise → ▲ floats above the dot, fall → ▼ sinks below). */
+    /** Event pulse on a metric tile: the looping flash sweep (direction-aware
+     *  ▲/▼ now lives in the .valdir zone left of the value, not on the bar). */
     _fireMetricPulse(panel, geom, value, up) {
       const position = rbarPos(geom, value);
       const flash = panel.querySelector(".rbar-flash");
-      if (flash) {
-        flash.style.setProperty("--from", (position / 100).toFixed(3));
-        flash.style.setProperty("--to", (position / 100).toFixed(3));
-        flash.classList.remove("run-inc", "run-dec");
-        void flash.offsetWidth;
-        flash.classList.add(up ? "run-inc" : "run-dec");
-      }
-      const ind = panel.querySelector(".rbar-ind");
-      if (ind) {
-        ind.textContent = up ? "▲" : "▼";
-        ind.style.left = `${position}%`;
-        ind.classList.remove("run-up", "run-down");
-        void ind.offsetWidth;
-        ind.classList.add(up ? "run-up" : "run-down");
-      }
+      if (!flash) return;
+      flash.style.setProperty("--from", (position / 100).toFixed(3));
+      flash.style.setProperty("--to", (position / 100).toFixed(3));
+      flash.classList.remove("run-inc", "run-dec");
+      void flash.offsetWidth;
+      flash.classList.add(up ? "run-inc" : "run-dec");
+    }
+
+    /** Apply the sticky two-zone direction indicator for one value key.
+     *  `hidden` blanks the zone (missing reading) without forgetting the last
+     *  direction; otherwise the class comes from _lastDir (survives re-renders). */
+    _applyValDir(root, key, hidden) {
+      const vd = root.querySelector(`.valdir[data-vk="${key}"]`);
+      if (vd) vd.className = "valdir" + (!hidden && this._lastDir[key] ? ` show-${this._lastDir[key]}` : "");
     }
 
     /** Targeted updates that preserve CSS transitions and animations. */
@@ -1267,18 +1276,22 @@ button{font:inherit;cursor:pointer}
           this._displayed[key] = null;
           if (compact) delete panel.dataset.dir;
           // No reading: stop the looping flash — a sweeping bar over a missing
-          // sensor is noise (bar-card keeps looping; we deliberately don't).
+          // sensor is noise (bar-card keeps looping on NaN; we deliberately don't).
           const looping = panel.querySelector(".rbar-flash.run-inc, .rbar-flash.run-dec");
           if (looping) looping.classList.remove("run-inc", "run-dec");
+          this._applyValDir(root, key, true); // blank the zone, keep _lastDir
         } else if (prev === undefined || prev === null) {
           if (valEl) valEl.textContent = fmt(value, DP[key]);
           this._displayed[key] = value;
+          this._applyValDir(root, key); // restore sticky direction (re-render/recovery)
         } else if (Math.abs(prev - value) > 1e-9) {
           animate(valEl, prev, value, DP[key]);
           panel.dataset.dir = value > prev ? "up" : "down";
           clearTimeout(this._dirTimers[key]);
           this._dirTimers[key] = setTimeout(() => { delete panel.dataset.dir; }, 2600);
           this._displayed[key] = value;
+          this._lastDir[key] = value > prev ? "up" : "down";
+          this._applyValDir(root, key);
           changed = true;
         }
         const lo = tank[`${key}_low`];
@@ -1308,12 +1321,16 @@ button{font:inherit;cursor:pointer}
         if (level === null || level === undefined) {
           lvlEl.textContent = "—";
           this._displayed.level = null;
+          this._applyValDir(root, "level", true);
         } else if (prev !== undefined && prev !== null && Math.abs(prev - level) > 1e-9) {
           animate(lvlEl, prev, level, DP.level);
           this._displayed.level = level;
+          this._lastDir.level = level > prev ? "up" : "down";
+          this._applyValDir(root, "level");
         } else if (prev === undefined || prev === null) {
           lvlEl.textContent = fmt(level, DP.level);
           this._displayed.level = level;
+          this._applyValDir(root, "level");
         }
       }
 
