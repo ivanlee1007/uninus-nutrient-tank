@@ -4,7 +4,8 @@
  * card — no Lit dependency): layout is header (identity left, anomaly pills
  * right, optional refill chip with switch_position: top) → tank hero (glass
  * cylinder gauge, shipped animation ported 1:1) + water-quality matrix
- * (pH / EC / DO / temperature) → refill control row (switch_position: bottom).
+ * (pH / EC / DO / temperature) → refill control (switch_position: bottom row,
+ * top chip, or a metric-grid tile).
  * Adapts to its own width via container queries (wide: hero left + matrix
  * right; narrow: stacked).
  *
@@ -275,6 +276,32 @@ button{font:inherit;cursor:pointer}
 .rbar-ends{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:3px}
 .mpanel.unbound .rbar{opacity:.4}
 
+/* ===== refill switch tile (switch_position: tile) ===== */
+/* Neutral accent = "control" semantics, distinct from the sensor accents. */
+.mpanel[data-m="refill"]{--acc:var(--neutral);--acc-bg:var(--neutral-bg)}
+.mgrid>.mpanel:only-child{grid-column:1/-1}
+.rt-row{align-items:center;gap:12px}
+.rt-state{font-size:29px}
+.mpanel[data-m="refill"].rt-on .rt-state{color:var(--good)}
+.rt-toggle{margin-left:0;min-height:30px}
+.rt-track{width:46px;height:26px;border-radius:13px}
+.rt-track::after{width:20px;height:20px}
+.mode-switch[aria-checked="true"] .rt-track::after{transform:translateX(20px);background:#fff}
+.rt-entity{margin-top:auto;font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+/* Compact modes: keep the tile's flex-column composition (the compact sensor
+   panels switch .mpanel to grid + .mp-top to display:contents) with compact
+   sizing. Higher specificity than COMPACT_CARD_CSS wins regardless of order. */
+.shell[data-display-mode^="compact"] .mpanel[data-m="refill"]{display:flex;flex-direction:column;gap:5px;padding:5px 9px}
+.shell[data-display-mode^="compact"] .mpanel[data-m="refill"] .mp-top{display:flex;align-items:center;gap:5px}
+.shell[data-display-mode^="compact"] .mpanel[data-m="refill"] .mp-ic{width:20px;height:20px;border-radius:6px}
+.shell[data-display-mode^="compact"] .rt-row{gap:8px}
+.shell[data-display-mode^="compact"] .rt-state{font-size:20px}
+.shell[data-display-mode^="compact"] .rt-toggle{min-height:24px}
+.shell[data-display-mode^="compact"] .rt-track{width:38px;height:22px;border-radius:11px}
+.shell[data-display-mode^="compact"] .rt-track::after{width:16px;height:16px}
+.shell[data-display-mode^="compact"] .mode-switch[aria-checked="true"] .rt-track::after{transform:translateX(16px)}
+.shell[data-display-mode^="compact"] .rt-entity{font-size:9px}
+
 /* ===== footer control row ===== */
 .t3{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--panel);
   border:1px solid var(--panel-line);border-radius:12px;padding:8px 12px}
@@ -426,12 +453,13 @@ button{font:inherit;cursor:pointer}
   });
   const displayMode = (value) => typeof value === "string" && Object.hasOwn(DISPLAY_MODES, value) ? value : "standard";
 
-  // Card-level option: where the refill switch lives in STANDARD mode.
+  // Card-level option: where the refill switch lives (all display modes).
   // "bottom" = footer strip (default, historical); "top" = compact chip in the
-  // card header right, after the anomaly pills (footer strip is dropped).
-  // Compact display modes always keep the switch in the header switchbox and
-  // ignore this option.
-  const SWITCH_POSITIONS = Object.freeze({ bottom: "底下", top: "右上" });
+  // card header right (compact mode: the historical header switchbox);
+  // "tile" = a switch tile as a member of the metric grid, sized like the
+  // pH/EC/DO/temp panels. Only the toggle inside the tile/footer/chip is
+  // clickable; placement never changes the switch semantics.
+  const SWITCH_POSITIONS = Object.freeze({ bottom: "底下", top: "右上", tile: "網格 tile" });
   const switchPosition = (value) => typeof value === "string" && Object.hasOwn(SWITCH_POSITIONS, value) ? value : "bottom";
 
   // Scoped by mounting this stylesheet only for compact display modes.
@@ -987,20 +1015,36 @@ button{font:inherit;cursor:pointer}
       if (alarmLow != null || alarmHigh != null) factItems.push(`<span>告警 <b>${alarmFacts}</b></span>`);
       const factsHtml = factItems.length ? `<div class="th-facts">${factItems.join("")}</div>` : "";
       const showRel = Boolean(tank.level_sensor) && hasBand;
-      const mwrapHtml = boundMetrics.length
-        ? `<div class="mwrap"><div class="mgrid">${metricPanels}</div></div>`
-        : "";
-      const layoutCls = ["layout"];
-      if (!boundMetrics.length) layoutCls.push("solo");
       // Switch placement (uniform across display modes):
-      //   standard+top  → header chip, no footer (nofe)
-      //   compact+top   → switchbox inside the header (historical compact look)
-      //   otherwise     → footer strip inside the layout (hasfe):
-      //                   standard+bottom (default) or compact+bottom.
+      //   +top   → standard: header chip / compact: switchbox in the header
+      //   +tile  → switch tile as a member of the metric grid (both modes)
+      //   +bottom (default) → footer strip inside the layout (compact: hasfe row)
       const headerFooter = compact && swPos === "top";
       const headerChip = Boolean(refillEntity) && !compact && swPos === "top";
-      const footerInLayout = Boolean(refillEntity) && !headerFooter && swPos !== "top";
-      if (!refillEntity || (!compact && swPos === "top")) layoutCls.push("nofe");
+      const tileInGrid = Boolean(refillEntity) && swPos === "tile";
+      const footerInLayout = Boolean(refillEntity) && swPos === "bottom";
+      const refillTileHtml = tileInGrid
+        ? `<div class="mpanel refill-tile" data-m="refill">
+            <div class="mp-top">
+              <span class="mp-ic">${SW_SVG}</span>
+              <span class="mp-name">補水開關</span>
+              <span class="pill mp-state">手動</span>
+            </div>
+            <div class="mp-valrow rt-row">
+              <span class="mp-val rt-state" data-slot="sw-state">${refillOn ? "運轉中" : "關閉"}</span>
+              <button class="mode-switch rt-toggle" type="button" role="switch" data-act="refill"
+                aria-checked="${refillOn}" aria-label="補水開關">
+                <span class="switch-track rt-track" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div class="rt-entity">${esc(refillEntity)}</div>
+          </div>`
+        : "";
+      const mgridHtml = metricPanels + refillTileHtml;
+      const mwrapHtml = mgridHtml ? `<div class="mwrap"><div class="mgrid">${mgridHtml}</div></div>` : "";
+      const layoutCls = ["layout"];
+      if (!boundMetrics.length && !tileInGrid) layoutCls.push("solo");
+      if (!footerInLayout && !compact) layoutCls.push("nofe");
       if (footerInLayout) layoutCls.push("hasfe");
       const footerHtml = refillEntity
         ? `<footer class="t3">
@@ -1216,6 +1260,8 @@ button{font:inherit;cursor:pointer}
       const swState = root.querySelector('[data-slot="sw-state"]');
       if (swBtn) swBtn.setAttribute("aria-checked", String(refillOn));
       if (swState) swState.textContent = refillEntity ? (refillOn ? "運轉中" : "關閉") : "—";
+      const rtTile = root.querySelector('.mpanel[data-m="refill"]');
+      if (rtTile) rtTile.classList.toggle("rt-on", refillOn);
     }
 
     // ---- events ----------------------------------------------------------------
@@ -1447,7 +1493,7 @@ button{font:inherit;cursor:pointer}
           ${Object.entries(SWITCH_POSITIONS).map(([key, label]) =>
             `<option value="${key}"${key === swPos ? " selected" : ""}>${label}</option>`).join("")}
         </select>
-        <p class="ehint">僅套用於這張卡片，使用儀表板的「儲存」保留變更。開關位置套用於所有顯示模式：底下＝卡片底部列，右上＝標題列。</p>
+        <p class="ehint">僅套用於這張卡片，使用儀表板的「儲存」保留變更。開關位置套用於所有顯示模式：底下＝卡片底部列，右上＝標題列，網格 tile＝與水質感測並列的開關卡片。</p>
       </section>`;
     }
 

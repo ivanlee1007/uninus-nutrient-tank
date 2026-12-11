@@ -64,6 +64,26 @@ with sync_playwright() as pw:
     expect(chip).to_have_attribute('aria-checked', 'true')
     page.evaluate("setScene('normal')")
     expect(chip).to_have_attribute('aria-checked', 'false')
+    # tile position: the switch joins the metric grid as a panel of its own
+    sw_selector.select_option('tile')
+    expect(card.locator('.shell')).to_have_attribute('data-switch-position', 'tile')
+    tile_panel = card.locator('.mgrid .mpanel[data-m="refill"]')
+    expect(tile_panel).to_be_visible()
+    expect(tile_panel.locator('.rt-state')).to_have_text('關閉')
+    expect(tile_panel.locator('[data-act="refill"]')).to_have_attribute('aria-checked', 'false')
+    expect(card.locator('.mgrid > .mpanel')).to_have_count(5)  # 4 bound sensors + switch tile
+    assert card.locator('footer.t3').count() == 0, 'tile position must drop the footer strip'
+    expect(card.locator('.head-switch')).to_have_count(0)
+    page.evaluate('() => { wire.length = 0; }')
+    page.evaluate("setScene('normal')")
+    tile_panel.locator('[data-act="refill"]').click()
+    assert page.evaluate('wire') == [['switch', 'turn_on', {'entity_id': 'switch.refill'}]], page.evaluate('wire')
+    page.evaluate("setScene('refill')")
+    expect(tile_panel.locator('[data-act="refill"]')).to_have_attribute('aria-checked', 'true')
+    expect(tile_panel.locator('.rt-state')).to_have_text('運轉中')
+    page.evaluate("setScene('normal')")
+    expect(tile_panel.locator('.rt-state')).to_have_text('關閉')
+    sw_selector.select_option('top')  # the compact loops below assume the top placement
     # compact+top: switchbox in the header (historical compact look)
     for mode in ('compact', 'compact_tide', 'compact_echo'):
         selector.select_option(mode)
@@ -83,10 +103,20 @@ with sync_playwright() as pw:
     page.evaluate("setScene('normal')")
     card.locator('.layout .t3 [data-act="refill"]').click()
     assert page.evaluate('wire') == [['switch', 'turn_on', {'entity_id': 'switch.refill'}]], page.evaluate('wire')
-    # back to standard+bottom: footer strip returns, chip disappears
+    # compact+tile: the switch tile also joins the compact metric grid
+    sw_selector.select_option('tile')
+    for mode in ('compact', 'compact_tide', 'compact_echo'):
+        selector.select_option(mode)
+        expect(card.locator('.shell')).to_have_attribute('data-display-mode', mode)
+        expect(card.locator('.mgrid .mpanel[data-m="refill"]')).to_be_visible()
+        expect(card.locator('header .t3')).to_have_count(0)
+        expect(card.locator('.head-switch')).to_have_count(0)
+    # back to standard+bottom: footer strip returns, chip/tile disappear
+    sw_selector.select_option('bottom')
     selector.select_option('standard')
     expect(card.locator('.shell')).to_have_attribute('data-switch-position', 'bottom')
     assert card.locator('.head-switch').count() == 0
+    assert card.locator('.mpanel[data-m="refill"]').count() == 0
     expect(card.locator('footer.t3 [data-act="refill"]')).to_be_visible()
     # hand the rest of the flow back the historical compact look (compact_tide + top)
     selector.select_option('compact_tide')
@@ -141,6 +171,11 @@ with sync_playwright() as pw:
                 measurements.append(h/baseline)
                 sparse_ref.evaluate('e=>e.remove()')
             probe.evaluate('e=>e.remove()')
+    page.evaluate("setBound([])")
+    solo_tile = page.evaluate_handle('()=>createCard({...cardConfig,display_mode:"standard",switch_position:"tile"})')
+    solo_tile_loc = page.locator('nutrient-tank-card').last
+    expect(solo_tile_loc.locator('.mgrid > .mpanel')).to_have_count(1)
+    solo_tile.evaluate('e=>e.remove()')
     page.evaluate("setBound(['ph','ec','temp']); setScene('normal')")
     page.locator('#fixture').evaluate('(e)=>e.style.width="450px"')
     spacing=page.evaluate_handle('()=>createCard({...cardConfig,display_mode:"compact_tide"})')
