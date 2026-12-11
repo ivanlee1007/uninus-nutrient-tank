@@ -451,8 +451,13 @@ button{font:inherit;cursor:pointer}
 .switchbox{display:flex; align-items:center; gap:4px; font-size:11px; color:var(--muted-line); font-weight:650}
 .anom-area{margin:0; flex:none}
 .pill{padding:2px 6px; font-size:10.5px}
-.layout,.layout.solo,.layout.nofe,.layout.solo.nofe{flex:1; min-width:0; display:grid; grid-template-columns:minmax(190px,.75fr) minmax(0,1.75fr); grid-template-areas:'hero metrics'; gap:6px}
-.layout.solo,.layout.solo.nofe{grid-template-columns:1fr; grid-template-areas:'hero'}
+.layout,.layout.solo,.layout.nofe,.layout.solo.nofe{flex:1;min-width:0;display:grid;grid-template-columns:minmax(190px,.75fr) minmax(0,1.75fr);grid-template-areas:'hero metrics';gap:6px}
+.layout.solo,.layout.solo.nofe{grid-template-columns:1fr;grid-template-areas:'hero'}
+/* switch_position bottom: slim refill strip as a grid row under the panels */
+.layout.hasfe{grid-template-areas:'hero metrics' 'footer footer'}
+.layout.solo.hasfe{grid-template-columns:1fr;grid-template-areas:'hero' 'footer'}
+.layout.hasfe .t3{grid-area:footer;padding:3px 9px;border-radius:9px;min-height:0}
+.layout.hasfe .mode-switch{min-height:30px}
 .tank-hero{grid-area:hero; display:grid; grid-template-columns:70px minmax(0,1fr); align-content:center; gap:2px 9px; padding:6px 8px; border-radius:11px}
 .th-body{display:contents}
 .th-head{grid-column:2; grid-row:1; margin:0; gap:4px; flex-wrap:wrap}
@@ -508,8 +513,10 @@ button{font:inherit;cursor:pointer}
 .shell[data-display-mode="compact_echo"] .rbar-mark{z-index:1}
 .shell[data-display-mode="compact_echo"] .mpanel:not(.alarm)[data-dir] .mp-ic{box-shadow:0 0 0 3px var(--acc-bg)}
 @container hostcard (max-width:749px){.shell[data-count='4']{min-height:287px}
-.layout,.layout.nofe{grid-template-columns:1fr; grid-template-areas:'hero' 'metrics'; grid-template-rows:auto 1fr}
-.layout.solo,.layout.solo.nofe{grid-template-areas:'hero'; grid-template-rows:auto}
+.layout,.layout.nofe{grid-template-columns:1fr;grid-template-areas:'hero' 'metrics';grid-template-rows:auto 1fr}
+.layout.solo,.layout.solo.nofe{grid-template-areas:'hero';grid-template-rows:auto}
+.layout.hasfe{grid-template-areas:'hero' 'metrics' 'footer';grid-template-rows:auto 1fr auto}
+.layout.solo.hasfe{grid-template-areas:'hero' 'footer';grid-template-rows:auto auto}
 .tank-hero{grid-template-columns:64px minmax(0,1fr); column-gap:12px}
 .vessel-wrap{width:60px; height:69px}
 .th-head{align-self:end}
@@ -985,7 +992,16 @@ button{font:inherit;cursor:pointer}
         : "";
       const layoutCls = ["layout"];
       if (!boundMetrics.length) layoutCls.push("solo");
+      // Switch placement (uniform across display modes):
+      //   standard+top  → header chip, no footer (nofe)
+      //   compact+top   → switchbox inside the header (historical compact look)
+      //   otherwise     → footer strip inside the layout (hasfe):
+      //                   standard+bottom (default) or compact+bottom.
+      const headerFooter = compact && swPos === "top";
+      const headerChip = Boolean(refillEntity) && !compact && swPos === "top";
+      const footerInLayout = Boolean(refillEntity) && !headerFooter && swPos !== "top";
       if (!refillEntity || (!compact && swPos === "top")) layoutCls.push("nofe");
+      if (footerInLayout) layoutCls.push("hasfe");
       const footerHtml = refillEntity
         ? `<footer class="t3">
             <div class="sw-row${compact ? " switchbox" : ""}">
@@ -1003,7 +1019,7 @@ button{font:inherit;cursor:pointer}
         : "";
       // Standard mode + "top" position: compact refill chip in the header
       // (right of the anomaly pills); the footer strip is not rendered.
-      const headerSwitchHtml = refillEntity && !compact && swPos === "top"
+      const headerSwitchHtml = headerChip
         ? `<div class="head-switch" title="手動模式 · ${esc(refillEntity)}">
             <span class="hs-label" aria-hidden="true">補水</span>
             <button class="mode-switch" type="button" role="switch" data-act="refill"
@@ -1025,7 +1041,7 @@ button{font:inherit;cursor:pointer}
           </div>
           <div class="anom-area" role="status" aria-live="polite">${this._anomaliesHtml(ev, refillOn)}</div>
           ${headerSwitchHtml}
-          ${compact ? footerHtml : ""}
+          ${headerFooter ? footerHtml : ""}
         </header>
         <div class="${layoutCls.join(" ")}">
           <div class="panel tank-hero ${levelAlarm ? "alarm" : ""} ${refilling ? "refilling" : ""}">
@@ -1059,7 +1075,7 @@ button{font:inherit;cursor:pointer}
             </div>
           </div>
           ${mwrapHtml}
-          ${!compact && swPos !== "top" ? footerHtml : ""}
+          ${footerInLayout ? footerHtml : ""}
         </div>
       </div>`;
       if (compact) {
@@ -1431,7 +1447,7 @@ button{font:inherit;cursor:pointer}
           ${Object.entries(SWITCH_POSITIONS).map(([key, label]) =>
             `<option value="${key}"${key === swPos ? " selected" : ""}>${label}</option>`).join("")}
         </select>
-        <p class="ehint">僅套用於這張卡片，使用儀表板的「儲存」保留變更。開關位置只影響標準模式；緊密模式一律將開關顯示於標題列。</p>
+        <p class="ehint">僅套用於這張卡片，使用儀表板的「儲存」保留變更。開關位置套用於所有顯示模式：底下＝卡片底部列，右上＝標題列。</p>
       </section>`;
     }
 

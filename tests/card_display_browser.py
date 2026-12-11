@@ -64,19 +64,33 @@ with sync_playwright() as pw:
     expect(chip).to_have_attribute('aria-checked', 'true')
     page.evaluate("setScene('normal')")
     expect(chip).to_have_attribute('aria-checked', 'false')
-    # compact modes ignore the position: the switch stays in the header switchbox
+    # compact+top: switchbox in the header (historical compact look)
     for mode in ('compact', 'compact_tide', 'compact_echo'):
         selector.select_option(mode)
         expect(card.locator('.shell')).to_have_attribute('data-display-mode', mode)
         expect(card.locator('.head-switch')).to_have_count(0)
         expect(card.locator('header .t3 [data-act="refill"]')).to_have_count(1)
-    # back to bottom: footer strip returns, chip disappears
-    selector.select_option('standard')
+        expect(card.locator('.layout .t3')).to_have_count(0)
+    # compact+bottom: the switch moves to a slim strip inside the layout
     sw_selector.select_option('bottom')
+    for mode in ('compact', 'compact_tide', 'compact_echo'):
+        selector.select_option(mode)
+        expect(card.locator('.shell')).to_have_attribute('data-display-mode', mode)
+        expect(card.locator('header .t3')).to_have_count(0)
+        expect(card.locator('.head-switch')).to_have_count(0)
+        expect(card.locator('.layout .t3 [data-act="refill"]')).to_be_visible()
+    page.evaluate('() => { wire.length = 0; }')
+    page.evaluate("setScene('normal')")
+    card.locator('.layout .t3 [data-act="refill"]').click()
+    assert page.evaluate('wire') == [['switch', 'turn_on', {'entity_id': 'switch.refill'}]], page.evaluate('wire')
+    # back to standard+bottom: footer strip returns, chip disappears
+    selector.select_option('standard')
     expect(card.locator('.shell')).to_have_attribute('data-switch-position', 'bottom')
     assert card.locator('.head-switch').count() == 0
     expect(card.locator('footer.t3 [data-act="refill"]')).to_be_visible()
+    # hand the rest of the flow back the historical compact look (compact_tide + top)
     selector.select_option('compact_tide')
+    sw_selector.select_option('top')
     page.evaluate('() => { changes.length = 0; wire.length = 0; }')
     page.locator('#fixture').evaluate('(e)=>e.style.width="520px"')
     for css, size in (('.th-name','15px'),('.mp-name','16px'),('[data-val=ec]','25px'),('[data-val=temp]','27px'),('.mp-unit','13px')):
@@ -111,7 +125,7 @@ with sync_playwright() as pw:
     for keys in (['ec'],['ph','ec'],['ph','ec','temp']):
         page.evaluate('keys=>setBound(keys)',keys)
         for mode in ('compact','compact_tide','compact_echo'):
-            probe=page.evaluate_handle('mode=>createCard({...cardConfig,display_mode:mode})',mode)
+            probe=page.evaluate_handle('mode=>createCard({...cardConfig,display_mode:mode,switch_position:"top"})',mode)
             page.evaluate("setScene('alarm')")
             tile = page.locator('nutrient-tank-card').last
             expect(tile.locator('.mpanel')).to_have_count(len(keys))
@@ -119,7 +133,7 @@ with sync_playwright() as pw:
                 page.locator('#fixture').evaluate('(e,w)=>e.style.width=w+"px"',w)
                 problems=tile.evaluate('''c=>[...c.shadowRoot.querySelectorAll('.mpanel')].flatMap(e=>{const rr=s=>e.querySelector(s).getBoundingClientRect(), r=rr('.mp-valrow'), b=rr('.mp-state'), u=rr('.mp-unit');return (r.width&&r.height&&u.width&&u.right>b.left+1&&u.top<b.bottom-1&&u.bottom>b.top+1&&u.left<b.right-1)?[e.dataset.m]:[]})''')
                 assert not problems,(keys,mode,w,problems)
-                sparse_ref=page.evaluate_handle('()=>createCard({...cardConfig,display_mode:"standard"})')
+                sparse_ref=page.evaluate_handle('()=>createCard({...cardConfig,display_mode:"standard",switch_position:"bottom"})')
                 expect(page.locator('nutrient-tank-card').last.locator('.mpanel')).to_have_count(len(keys))
                 h=probe.evaluate('e=>e.getBoundingClientRect().height')
                 baseline=sparse_ref.evaluate('e=>e.getBoundingClientRect().height')
@@ -143,6 +157,7 @@ with sync_playwright() as pw:
     assert 20 <= spaced_height - unchanged_height <= 32, (spaced_height, unchanged_height)
     print(f'Spacing fixture: {unchanged_height:.1f} → {spaced_height:.1f} CSS px')
     spacing.evaluate('e=>e.remove()')
+    sw_selector.select_option('bottom')
     selector.select_option('standard')
     expect(card.locator('.shell')).not_to_have_attribute('data-display-mode','compact_echo')
     assert abs(card.bounding_box()['height']-ref.bounding_box()['height'])<1
