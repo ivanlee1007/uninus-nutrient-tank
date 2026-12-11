@@ -133,6 +133,7 @@ with sync_playwright() as pw:
     expect(card.locator('[data-m=ec] .rbar-flash')).to_have_class('rbar-flash run-inc')
     expect(card.locator('[data-m=ec] .rbar-flash')).to_have_css('animation-iteration-count', 'infinite')
     expect(card.locator('[data-m=ec] .valdir')).to_have_class('valdir show-up')
+    expect(card.locator('[data-m=ec] .valdir')).to_be_visible()
     expect(card.locator('[data-m=ec] .valdir i.up')).to_have_css('animation-iteration-count', 'infinite')
     # hero level fell in this scene (0.64 → 0.49): ▼ in the lower zone
     expect(card.locator('.valdir[data-vk=level]')).to_have_class('valdir show-down')
@@ -159,6 +160,8 @@ with sync_playwright() as pw:
                     assert 'run-' not in (card.locator('[data-m=ec] .rbar-flash').get_attribute('class') or '')
                     # direction zone blanks while missing (sticky memory kept)
                     assert card.locator('[data-m=ec] .valdir').get_attribute('class') == 'valdir'
+                    # …and collapses entirely: no reserved blank gap before the value
+                    assert card.locator('[data-m=ec] .valdir').evaluate('e=>getComputedStyle(e).display') == 'none'
                 dim=page.evaluate('''()=>[...document.querySelectorAll('nutrient-tank-card')].map(c=>{const r=c.getBoundingClientRect();return [r.width,r.height]})''')
                 assert dim[0][0]==dim[1][0]==width,(mode,scene,dim)
                 assert 0<dim[0][1]<=dim[1][1]/2,(mode,scene,dim)

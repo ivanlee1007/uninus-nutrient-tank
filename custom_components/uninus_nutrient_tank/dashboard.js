@@ -262,11 +262,13 @@ button{font:inherit;cursor:pointer}
 .mp-val{font-size:29px;font-weight:800;letter-spacing:-.045em;line-height:1;font-variant-numeric:tabular-nums}
 .mp-unit{font-size:11px;font-weight:700;color:var(--muted)}
 /* Two-zone direction indicator left of each value (semantic: rise → green ▲ in
-   the upper-left zone, fall → amber ▼ in the lower-left zone). Reserved slot so
-   numbers never shift; direction is sticky with a float loop until the next
+   the upper-left zone, fall → amber ▼ in the lower-left zone). COLLAPSED (no
+   blank gap) until a direction is known — the number shifts right when the
+   arrow first appears; direction is sticky with a float loop until the next
    change; blanked on load and while a reading is missing. */
-.valdir{display:inline-grid;grid-template-rows:1fr 1fr;place-items:center;flex:none;
+.valdir{display:none;grid-template-rows:1fr 1fr;place-items:center;flex:none;
   width:22px;height:40px;align-self:center}
+.valdir.show-up,.valdir.show-down{display:inline-grid}
 .valdir i{font-style:normal;font-size:15px;font-weight:800;line-height:1;opacity:0;transition:opacity .25s}
 .valdir i.up{color:var(--good)}
 .valdir i.down{color:var(--wait)}
