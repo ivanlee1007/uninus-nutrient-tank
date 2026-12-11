@@ -387,8 +387,11 @@ button{font:inherit;cursor:pointer}
 .marker-label[data-value-length="7"]{font-size:7px;}
 .vessel.alert{border-color:var(--high-border); animation:vessel-throb 1.35s ease-in-out infinite;}
 @keyframes vessel-throb{0%,100%{box-shadow:0 0 0 0 rgba(255,48,56,0);}50%{box-shadow:0 0 0 1px rgba(255,48,56,.55),0 0 14px rgba(255,48,56,.35);}}
-.vessel-wrap{position:relative;width:116px;height:156px;flex:none;margin:8px 2px 2px 0}
-.vessel-wrap .vessel{transform:scale(1.6);transform-origin:0 8px}
+/* Wrapper hugs the scaled vessel's true visual box (rim top -6.5 → base 88,
+   ×1.6 = 151.2px) so flex align-items:center can center it against the
+   readings column; origin -18px lands the visual at 0.4–151.6px inside. */
+.vessel-wrap{position:relative;width:116px;height:152px;flex:none;margin:0 2px 0 0}
+.vessel-wrap .vessel{transform:scale(1.6);transform-origin:0 -18px}
 
 /* ===== status / picker / editor ===== */
 .notice{padding:26px 16px;text-align:center;color:var(--muted);font-size:13px}
