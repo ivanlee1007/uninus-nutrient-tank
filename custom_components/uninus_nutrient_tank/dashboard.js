@@ -286,12 +286,15 @@ button{font:inherit;cursor:pointer}
 .rbar-ends{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:3px}
 .mpanel.unbound .rbar{opacity:.4}
 .mpanel.unbound .rbar-mark{animation:none}
-/* Event layer (demo 5): flash sweep + direction-aware ▲/▼ afterimage on value change.
-   Rise → ▲ floats up above the dot; fall → ▼ sinks below it; both fade over 2s. */
+/* Event layer (demo 5, bar-card-aligned): on value change the flash sweep LOOPS
+   infinitely (4s cycle) until the next change flips its direction — mirroring
+   bar-card's infinite ease-out animationbar persistence.
+   The ▲/▼ afterimage stays one-shot (2s fade): rise → ▲ floats above the dot,
+   fall → ▼ sinks below it. */
 .rbar-flash{position:absolute;inset:0;border-radius:inherit;background:var(--band-c);filter:brightness(.75);
   opacity:0;transform:scaleX(0);transform-origin:left;pointer-events:none}
-.rbar-flash.run-inc{animation:rbar-flash-inc 1.6s ease-out forwards}
-.rbar-flash.run-dec{animation:rbar-flash-dec 1.6s ease-out forwards}
+.rbar-flash.run-inc{animation:rbar-flash-inc 4s ease-out infinite}
+.rbar-flash.run-dec{animation:rbar-flash-dec 4s ease-out infinite}
 @keyframes rbar-flash-inc{0%{opacity:.5;transform:scaleX(var(--from,.3))}100%{opacity:0;transform:scaleX(1)}}
 @keyframes rbar-flash-dec{0%{opacity:0;transform:scaleX(1)}
   55%{opacity:.45;transform:scaleX(calc((1 + var(--to,.3)) / 2))}
@@ -1263,6 +1266,10 @@ button{font:inherit;cursor:pointer}
           if (valEl) valEl.textContent = "—";
           this._displayed[key] = null;
           if (compact) delete panel.dataset.dir;
+          // No reading: stop the looping flash — a sweeping bar over a missing
+          // sensor is noise (bar-card keeps looping; we deliberately don't).
+          const looping = panel.querySelector(".rbar-flash.run-inc, .rbar-flash.run-dec");
+          if (looping) looping.classList.remove("run-inc", "run-dec");
         } else if (prev === undefined || prev === null) {
           if (valEl) valEl.textContent = fmt(value, DP[key]);
           this._displayed[key] = value;

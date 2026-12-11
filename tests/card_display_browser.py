@@ -133,6 +133,9 @@ with sync_playwright() as pw:
     expect(card.locator('[data-m=ec] .rbar-flash')).to_have_class('rbar-flash run-inc')
     expect(card.locator('[data-m=ec] .rbar-ind')).to_have_class('rbar-ind run-up')
     expect(card.locator('[data-m=ec] .rbar-ind')).to_have_text('▲')
+    # bar-card-aligned persistence: the flash loops until the next change
+    expect(card.locator('[data-m=ec] .rbar-flash')).to_have_css('animation-iteration-count', 'infinite')
+    expect(card.locator('[data-m=ec] .rbar-ind')).to_have_css('animation-iteration-count', '1')
     assert current.evaluate('e=>e.isConnected')
     page.evaluate("setScene('refill')")
     expect(card.locator('.vessel.running .stream')).to_have_css('opacity','0.95')
@@ -152,6 +155,8 @@ with sync_playwright() as pw:
                 if scene=='missing':
                     expect(card.locator('[data-m=ec] .rbar-mark')).to_be_hidden()
                     expect(card.locator('.anom-area')).to_contain_text('無讀值')
+                    # looping flash must stop when the reading goes missing
+                    assert 'run-' not in (card.locator('[data-m=ec] .rbar-flash').get_attribute('class') or '')
                 dim=page.evaluate('''()=>[...document.querySelectorAll('nutrient-tank-card')].map(c=>{const r=c.getBoundingClientRect();return [r.width,r.height]})''')
                 assert dim[0][0]==dim[1][0]==width,(mode,scene,dim)
                 assert 0<dim[0][1]<=dim[1][1]/2,(mode,scene,dim)
