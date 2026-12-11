@@ -559,6 +559,17 @@ button{font:inherit;cursor:pointer}
 .shell[data-display-mode^="compact"] .th-valrow .valdir i{font-size:13px}
 .shell[data-display-mode^="compact"] .mpanel .valdir{width:15px;height:23px}
 .shell[data-display-mode^="compact"] .mpanel .valdir i{font-size:10px}
+/* Compact visibility boost: the 5px track can't carry the standard stripe recipe
+   (diagonals unresolvable, alpha too low) so the bar animations read as "dead".
+   Denser + more opaque stripes, faster drift, stronger flash peaks — geometry
+   untouched (height comparisons unaffected). */
+.shell[data-display-mode^="compact"] .rbar-band{opacity:.5;animation-duration:2.8s;
+  background:repeating-linear-gradient(115deg,color-mix(in srgb,var(--band-c) 60%,transparent) 0 4px,color-mix(in srgb,var(--band-c) 22%,transparent) 4px 9px)}
+.shell[data-display-mode^="compact"] .mpanel.alarm .rbar-band{opacity:.55}
+.shell[data-display-mode^="compact"] .rbar-flash.run-inc{animation-name:rbar-flash-inc-c}
+.shell[data-display-mode^="compact"] .rbar-flash.run-dec{animation-name:rbar-flash-dec-c}
+@keyframes rbar-flash-inc-c{0%{opacity:.75;transform:scaleX(var(--from,.3))}100%{opacity:0;transform:scaleX(1)}}
+@keyframes rbar-flash-dec-c{0%{opacity:0;transform:scaleX(1)}55%{opacity:.65;transform:scaleX(calc((1 + var(--to,.3)) / 2))}100%{opacity:0;transform:scaleX(var(--to,.3))}}
 .rbar-ends{display:none}
 .mpanel[data-state=low]{background:linear-gradient(180deg,color-mix(in srgb,var(--low) 16%,var(--card)),var(--card) 85%); border-color:color-mix(in srgb,var(--low) 45%,var(--line)); --band-c:var(--low)}
 .mpanel[data-state=low] .mp-val{color:var(--low)}
