@@ -2,8 +2,9 @@
  *
  * Vanilla HTMLElement (the proven pattern of the shipped uninus-water-control
  * card — no Lit dependency): layout is header (identity left, anomaly pills
- * right) → tank hero (glass cylinder gauge, shipped animation ported 1:1) +
- * water-quality matrix (pH / EC / DO / temperature) → refill control row.
+ * right, optional refill chip with switch_position: top) → tank hero (glass
+ * cylinder gauge, shipped animation ported 1:1) + water-quality matrix
+ * (pH / EC / DO / temperature) → refill control row (switch_position: bottom).
  * Adapts to its own width via container queries (wide: hero left + matrix
  * right; narrow: stacked).
  *
@@ -186,6 +187,14 @@ button{font:inherit;cursor:pointer}
 .pill.run{background:var(--cyan-bg);color:#0097d8}
 .shell.dark .pill.run{color:#7fd4f5}
 .anom-area{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center;max-width:100%}
+
+/* ===== header refill chip (switch_position: top, standard mode only) ===== */
+.head-switch{display:flex;align-items:center;gap:7px;flex:none;padding:3px 9px;
+  background:var(--card);border:1px solid var(--line);border-radius:10px;
+  box-shadow:0 1px 3px rgba(20,40,55,.10),0 4px 12px rgba(20,40,55,.07)}
+.hs-label{font-size:11px;font-weight:700;color:var(--muted-line);white-space:nowrap}
+.head-switch .mode-switch{margin-left:0;min-height:20px}
+.shell.dark .head-switch{box-shadow:0 1px 3px rgba(0,0,0,.35),0 4px 12px rgba(0,0,0,.25)}
 
 /* ===== layout: narrow = stacked; wide = hero left (width-capped) + metrics right ===== */
 .layout{display:flex;flex-direction:column;gap:9px}
@@ -417,6 +426,14 @@ button{font:inherit;cursor:pointer}
     compact_echo: "緊密・前值留影",
   });
   const displayMode = (value) => typeof value === "string" && Object.hasOwn(DISPLAY_MODES, value) ? value : "standard";
+
+  // Card-level option: where the refill switch lives in STANDARD mode.
+  // "bottom" = footer strip (default, historical); "top" = compact chip in the
+  // card header right, after the anomaly pills (footer strip is dropped).
+  // Compact display modes always keep the switch in the header switchbox and
+  // ignore this option.
+  const SWITCH_POSITIONS = Object.freeze({ bottom: "底下", top: "右上" });
+  const switchPosition = (value) => typeof value === "string" && Object.hasOwn(SWITCH_POSITIONS, value) ? value : "bottom";
 
   // Scoped by mounting this stylesheet only for compact display modes.
   const COMPACT_CARD_CSS = `
@@ -778,7 +795,8 @@ button{font:inherit;cursor:pointer}
     _signature() {
       const t = this._cfg || {};
       return JSON.stringify([
-        this._entryId, this._error, this._isDark(), displayMode(this._config?.display_mode), this._title(),
+        this._entryId, this._error, this._isDark(), displayMode(this._config?.display_mode),
+        switchPosition(this._config?.switch_position), this._title(),
         t.name, t.subtitle, t.scale_max, t.refill_low, t.refill_high,
         t.level_alarm_low, t.level_alarm_high,
         METRICS.map((k) => [t[`${k}_sensor`], t[`${k}_low`], t[`${k}_high`], t[`${k}_enabled`]]),
@@ -892,6 +910,7 @@ button{font:inherit;cursor:pointer}
       const tank = this._cfg;
       const mode = displayMode(this._config?.display_mode);
       const compact = mode !== "standard";
+      const swPos = switchPosition(this._config?.switch_position);
       const ev = evalDisplay(tank, this._hass);
       const refillEntity = tank.refill_switch;
       const refillState = refillEntity && this._hass.states ? this._hass.states[refillEntity] : null;
@@ -967,7 +986,7 @@ button{font:inherit;cursor:pointer}
         : "";
       const layoutCls = ["layout"];
       if (!boundMetrics.length) layoutCls.push("solo");
-      if (!refillEntity) layoutCls.push("nofe");
+      if (!refillEntity || (!compact && swPos === "top")) layoutCls.push("nofe");
       const footerHtml = refillEntity
         ? `<footer class="t3">
             <div class="sw-row${compact ? " switchbox" : ""}">
@@ -983,11 +1002,22 @@ button{font:inherit;cursor:pointer}
             </div>
           </footer>`
         : "";
+      // Standard mode + "top" position: compact refill chip in the header
+      // (right of the anomaly pills); the footer strip is not rendered.
+      const headerSwitchHtml = refillEntity && !compact && swPos === "top"
+        ? `<div class="head-switch" title="手動模式 · ${esc(refillEntity)}">
+            <span class="hs-label" aria-hidden="true">補水</span>
+            <button class="mode-switch" type="button" role="switch" data-act="refill"
+              aria-checked="${refillOn}" aria-label="補水開關">
+              <span class="switch-track" aria-hidden="true"></span>
+            </button>
+          </div>`
+        : "";
 
       // All dynamic interpolations below pass through esc() or fmt(); the rest
       // is fixed markup of this module (see the XSS note in the file header).
       root.innerHTML = `
-      <div class="shell${dark ? " dark" : ""}" data-display-mode="${mode}" data-count="${boundMetrics.length}" aria-label="${esc(this._title())} 狀態卡">
+      <div class="shell${dark ? " dark" : ""}" data-display-mode="${mode}" data-switch-position="${swPos}" data-count="${boundMetrics.length}" aria-label="${esc(this._title())} 狀態卡">
         <header class="head">
           <span class="dropicon" aria-hidden="true">${DROP_SVG}</span>
           <div class="identity">
@@ -995,6 +1025,7 @@ button{font:inherit;cursor:pointer}
             <div class="sub">${esc(this._subtitle())}</div>
           </div>
           <div class="anom-area" role="status" aria-live="polite">${this._anomaliesHtml(ev, refillOn)}</div>
+          ${headerSwitchHtml}
           ${compact ? footerHtml : ""}
         </header>
         <div class="${layoutCls.join(" ")}">
@@ -1029,7 +1060,7 @@ button{font:inherit;cursor:pointer}
             </div>
           </div>
           ${mwrapHtml}
-          ${compact ? "" : footerHtml}
+          ${!compact && swPos !== "top" ? footerHtml : ""}
         </div>
       </div>`;
       if (compact) {
@@ -1168,10 +1199,8 @@ button{font:inherit;cursor:pointer}
 
       const swBtn = root.querySelector('[data-act="refill"]');
       const swState = root.querySelector('[data-slot="sw-state"]');
-      if (swBtn && swState) {
-        swBtn.setAttribute("aria-checked", String(refillOn));
-        swState.textContent = refillEntity ? (refillOn ? "運轉中" : "關閉") : "—";
-      }
+      if (swBtn) swBtn.setAttribute("aria-checked", String(refillOn));
+      if (swState) swState.textContent = refillEntity ? (refillOn ? "運轉中" : "關閉") : "—";
     }
 
     // ---- events ----------------------------------------------------------------
@@ -1226,6 +1255,7 @@ button{font:inherit;cursor:pointer}
 .efield input:focus,.efield textarea:focus{outline:2px solid var(--primary-color,#075f92);outline-offset:1px}
 .efield textarea{min-height:72px;resize:vertical;font-family:ui-monospace,Consolas,monospace}
 .edisplay{margin-bottom:12px}
+.edisplay label:not(:first-child){margin-top:8px}
 .edisplay select{width:100%;min-height:44px;border:1px solid var(--divider-color,#cddce7);border-radius:8px;
   padding:6px 9px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#1c2b36);font:inherit}
 .efield.wide{grid-column:1/-1}
@@ -1390,13 +1420,19 @@ button{font:inherit;cursor:pointer}
 
     _displaySection() {
       const current = displayMode(this._config?.display_mode);
+      const swPos = switchPosition(this._config?.switch_position);
       return `<section class="efield edisplay">
         <label for="display-mode">顯示模式</label>
         <select id="display-mode" data-display-mode-control>
           ${Object.entries(DISPLAY_MODES).map(([key, label]) =>
             `<option value="${key}"${key === current ? " selected" : ""}>${label}</option>`).join("")}
         </select>
-        <p class="ehint">僅套用於這張卡片，使用儀表板的「儲存」保留變更。</p>
+        <label for="switch-position">補水開關位置</label>
+        <select id="switch-position" data-switch-position-control>
+          ${Object.entries(SWITCH_POSITIONS).map(([key, label]) =>
+            `<option value="${key}"${key === swPos ? " selected" : ""}>${label}</option>`).join("")}
+        </select>
+        <p class="ehint">僅套用於這張卡片，使用儀表板的「儲存」保留變更。開關位置只影響標準模式；緊密模式一律將開關顯示於標題列。</p>
       </section>`;
     }
 
@@ -1585,6 +1621,14 @@ button{font:inherit;cursor:pointer}
       const target = event.target;
       if (target?.matches("[data-display-mode-control]")) {
         const config = { ...this._config, display_mode: displayMode(target.value) };
+        this._config = config;
+        this.dispatchEvent(new CustomEvent("config-changed", {
+          detail: { config: structuredClone(config) }, bubbles: true, composed: true,
+        }));
+        return;
+      }
+      if (target?.matches("[data-switch-position-control]")) {
+        const config = { ...this._config, switch_position: switchPosition(target.value) };
         this._config = config;
         this.dispatchEvent(new CustomEvent("config-changed", {
           detail: { config: structuredClone(config) }, bubbles: true, composed: true,

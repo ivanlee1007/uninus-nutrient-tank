@@ -40,6 +40,44 @@ with sync_playwright() as pw:
     expect(selector).to_be_focused()
     assert page.evaluate('changes') == [{'type':'custom:nutrient-tank-card','entry':'tank','test_property':'keep','display_mode':'compact_tide'}]
     assert page.evaluate('wire') == [], 'display setting must not call WS or operate the switch'
+    # ---- refill switch position: bottom (default) vs top-right header chip ----
+    sw_selector = page.get_by_label('補水開關位置', exact=True)
+    expect(sw_selector).to_be_visible(timeout=1500)
+    expect(sw_selector).to_have_value('bottom')
+    selector.select_option('standard')
+    page.evaluate('() => { changes.length = 0; wire.length = 0; }')
+    sw_selector.select_option('top')
+    assert page.evaluate('changes') == [
+        {'type': 'custom:nutrient-tank-card', 'entry': 'tank', 'test_property': 'keep',
+         'display_mode': 'standard', 'switch_position': 'top'}
+    ], page.evaluate('changes')
+    assert page.evaluate('wire') == [], 'switch position must not call WS'
+    expect(card.locator('.shell')).to_have_attribute('data-switch-position', 'top')
+    chip = card.locator('.head-switch [data-act="refill"]')
+    expect(chip).to_be_visible()
+    expect(chip).to_have_attribute('aria-checked', 'false')
+    assert card.locator('footer.t3').count() == 0, 'top position must drop the footer strip'
+    page.evaluate("setScene('normal')")
+    chip.click()
+    assert page.evaluate('wire') == [['switch', 'turn_on', {'entity_id': 'switch.refill'}]], page.evaluate('wire')
+    page.evaluate("setScene('refill')")
+    expect(chip).to_have_attribute('aria-checked', 'true')
+    page.evaluate("setScene('normal')")
+    expect(chip).to_have_attribute('aria-checked', 'false')
+    # compact modes ignore the position: the switch stays in the header switchbox
+    for mode in ('compact', 'compact_tide', 'compact_echo'):
+        selector.select_option(mode)
+        expect(card.locator('.shell')).to_have_attribute('data-display-mode', mode)
+        expect(card.locator('.head-switch')).to_have_count(0)
+        expect(card.locator('header .t3 [data-act="refill"]')).to_have_count(1)
+    # back to bottom: footer strip returns, chip disappears
+    selector.select_option('standard')
+    sw_selector.select_option('bottom')
+    expect(card.locator('.shell')).to_have_attribute('data-switch-position', 'bottom')
+    assert card.locator('.head-switch').count() == 0
+    expect(card.locator('footer.t3 [data-act="refill"]')).to_be_visible()
+    selector.select_option('compact_tide')
+    page.evaluate('() => { changes.length = 0; wire.length = 0; }')
     page.locator('#fixture').evaluate('(e)=>e.style.width="520px"')
     for css, size in (('.th-name','15px'),('.mp-name','16px'),('[data-val=ec]','25px'),('[data-val=temp]','27px'),('.mp-unit','13px')):
         expect(card.locator(css).first).to_have_css('font-size',size)
@@ -114,5 +152,5 @@ with sync_playwright() as pw:
         expect(card.locator('[data-val=ec]')).to_have_text('1.48')
         card.screenshot(path=preview)
     assert not errors and not requests,(errors,requests)
-    print(f'PASS: editor persistence, native refill handler, live animation, missing data, {len(measurements)} height comparisons; maximum {max(measurements):.2%}.')
+    print(f'PASS: editor persistence, switch position, native refill handler, live animation, missing data, {len(measurements)} height comparisons; maximum {max(measurements):.2%}.')
     chromium.close()
