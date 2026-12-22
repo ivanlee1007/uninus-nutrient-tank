@@ -834,6 +834,15 @@ button{font:inherit;cursor:pointer}
 
     async _loadConfig(force) {
       if (!this._hass || !this._hass.connection) return;
+      // No usable entry (empty list, or several without a chosen one): the
+      // list is already known, so there is nothing to fetch. Returning here
+      // (instead of via the promise/finally) breaks the _onHass -> _loadConfig
+      // re-entry loop that otherwise spun forever in the picker preview.
+      if (Array.isArray(this._entries) && !this._entryId && this._entries.length !== 1) {
+        this._cfg = null;
+        this._error = null;
+        return;
+      }
       const now = Date.now();
       if (!force && this._cfg && now - this._cfgFetchedAt < CONFIG_TTL_MS) return;
       if (this._configPromise) return this._configPromise;
@@ -891,6 +900,9 @@ button{font:inherit;cursor:pointer}
       const t = this._cfg || {};
       return JSON.stringify([
         this._entryId, this._error, this._isDark(), displayMode(this._config?.display_mode),
+        // Entries-list state: without it, the loading -> picker/empty view
+        // transition after entries_get never re-renders (sig unchanged).
+        Array.isArray(this._entries) ? this._entries.length : -1,
         switchPosition(this._config?.switch_position), this._title(),
         t.name, t.subtitle, t.scale_max, t.refill_low, t.refill_high,
         t.level_alarm_low, t.level_alarm_high,
@@ -995,6 +1007,10 @@ button{font:inherit;cursor:pointer}
             `<button type="button" data-act="pick" data-entry="${esc(entry.entry_id)}">${esc(entry.name)}${entry.loaded ? "" : "（未載入）"}</button>`).join("")}</div>
           <div class="pickhint">提示：在卡片 YAML 加入 <code>entry: &lt;entry_id&gt;</code> 可固定綁定。</div>
         </div>`;
+        return;
+      }
+      if (!this._cfg && Array.isArray(this._entries) && this._entries.length === 0) {
+        root.innerHTML = `<div class="shell${dark ? " dark" : ""}"><div class="notice"><b>養液桶狀態卡</b><br>尚無養液桶設定。請先在「設定 → 裝置與服務 → UNiNUS Nutrient Tank」建立養液桶，再新增本卡。</div></div>`;
         return;
       }
       if (!this._cfg) {
